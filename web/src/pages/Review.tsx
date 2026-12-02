@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, get } from '../api';
-import { useApi, money, shortDate } from '../hooks';
+import { useApi, money, shortDate, longDate } from '../hooks';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';
 import { DocumentViewer } from '../components/DocumentViewer';
@@ -115,6 +115,9 @@ export function Review({ id }: { id: number }) {
             <label>
               Deliver by
               <input type="date" defaultValue={order.ship_date ?? ''} key={`sd-${order.ship_date}`} disabled={!editable} onBlur={(e) => e.target.value !== (order.ship_date ?? '') && void patchOrder({ shipDate: e.target.value || null })} />
+              {/* The date box follows the computer's regional format (04/12 can mean April or December), so
+                  the date is also written out in words. */}
+              {order.ship_date && <small className="muted">{longDate(order.ship_date)}</small>}
             </label>
             <label className="wide">
               Deliver to

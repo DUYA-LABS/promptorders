@@ -55,3 +55,9 @@ export const timeAgo = (iso: string) => {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return shortDate(iso);
 };
+
+/** "2026-12-04" → "Fri, Dec 4, 2026": the same reading for everyone, whatever their date format. */
+export const longDate = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+};
