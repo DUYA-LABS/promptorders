@@ -16,7 +16,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "demo": "tsx scripts/demo.ts",
     "bench": "tsx scripts/bench.ts",
-    "samples": "tsx scripts/make-samples.ts"
+    "samples": "tsx scripts/make-samples.ts",
+    "check-ai": "tsx scripts/check-ai.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

@@ -1,8 +1,8 @@
-// Dev-only: checks the configured AI provider answers with schema-valid JSON.
-import '../../src/quiet-warnings.js';
+// Checks that the AI provider in .env answers correctly. Usage: npm run check-ai
+import '../src/quiet-warnings.js';
 import { z } from 'zod';
-import { loadConfig } from '../../src/config.js';
-import { createAiClient } from '../../src/ai/index.js';
+import { loadConfig } from '../src/config.js';
+import { createAiClient } from '../src/ai/index.js';
 
 process.loadEnvFile();
 const cfg = loadConfig(process.env);
