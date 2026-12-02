@@ -107,3 +107,12 @@ describe('AI client (anthropic)', () => {
     expect(call.body.messages[0].content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'BBBB' } });
   });
 });
+
+describe('AI client with transforming schemas', () => {
+  it('can describe a schema that uses transforms (regression: toJSONSchema threw)', async () => {
+    const f = fakeFetch(['{"name": "  x  "}']);
+    const ai = createAiClient(openaiCfg, { fetch: f.fn, sleep: noSleep });
+    const s = z.object({ name: z.string().transform((v) => v.trim()) });
+    expect(await ai.json({ system: 's', text: 't', schema: s, schemaName: 'S' })).toEqual({ name: 'x' });
+  });
+});

@@ -122,7 +122,8 @@ export function createAiClient(cfg: AiConfig, deps: Deps = {}): AiClient {
     models: { text: cfg.textModel, vision: cfg.visionModel },
     async json<T>(req: AiRequest<T>): Promise<T> {
       const model = req.vision ? cfg.visionModel : cfg.textModel;
-      const jsonSchema = JSON.stringify(z.toJSONSchema(req.schema));
+      // Describe the input side: our schemas normalise model output with transforms, which have no JSON Schema form.
+      const jsonSchema = JSON.stringify(z.toJSONSchema(req.schema, { io: 'input', unrepresentable: 'any' }));
       const system = `${req.system}\n\nReply with one JSON object only (no prose, no code fences) matching this JSON Schema named ${req.schemaName}:\n${jsonSchema}`;
       const messages: Msg[] = [{ role: 'user', text: req.text ?? '(see the attached images)', images: req.images }];
 
