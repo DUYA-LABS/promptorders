@@ -6,6 +6,7 @@ import { HttpError } from './http.js';
 import { sameOrigin } from './auth/middleware.js';
 import { authRoutes } from './auth/routes.js';
 import { catalogueRoutes } from './catalogue/routes.js';
+import { intakeRoutes } from './intake/routes.js';
 
 export type AppDeps = {
   db: Db;
@@ -25,6 +26,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.get('/api/health', (c) => c.json({ ok: true }));
   app.route('/api', authRoutes);
   app.route('/api', catalogueRoutes);
+  app.route('/api', intakeRoutes);
 
   app.onError((err, c) => {
     if (err instanceof HttpError) return c.json({ error: err.message, ...err.extra }, err.status);
