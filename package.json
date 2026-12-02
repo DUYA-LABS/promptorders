@@ -17,7 +17,8 @@
     "demo": "tsx --disable-warning=ExperimentalWarning src/cli.ts demo",
     "bench": "tsx --disable-warning=ExperimentalWarning scripts/bench.ts",
     "samples": "tsx scripts/make-samples.ts",
-    "check-ai": "tsx --disable-warning=ExperimentalWarning scripts/check-ai.ts"
+    "check-ai": "tsx --disable-warning=ExperimentalWarning scripts/check-ai.ts",
+    "e2e": "node test/e2e/journey.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -35,6 +36,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "pdf-lib": "^1.17.1",
+    "playwright-core": "^1.65.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsx": "^4.23.15",

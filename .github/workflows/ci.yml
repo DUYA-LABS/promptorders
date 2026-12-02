@@ -16,3 +16,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t promptorders:ci .
+      - name: Container starts and answers health checks
+        run: |
+          docker run -d --name po -p 3000:3000 -e SECRET_KEY=$(openssl rand -hex 32) promptorders:ci
+          for i in $(seq 1 30); do curl -sf localhost:3000/api/health && exit 0; sleep 2; done
+          docker logs po; exit 1
+      - name: Demo loads inside the container
+        run: docker exec po node --disable-warning=ExperimentalWarning dist/cli.js demo
