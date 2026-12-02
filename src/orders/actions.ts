@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/index.js';
 import { tx } from '../db/index.js';
 import { audit } from '../audit.js';
@@ -15,12 +16,23 @@ export class ActionRefused extends Error {
   }
 }
 
-const EDITABLE = new Set(['review', 'post_failed']);
-
+/**
+ * An order can be changed while in review. After a send that was definitely refused, changing it sends
+ * it back to review, so a person must approve the new version, and it gets a fresh send key so the
+ * business system treats it as a new request. After a send with an unknown outcome (timeout, outage)
+ * the order may already exist there, so it cannot be changed: only sent again or rejected.
+ */
 function editableOrder(db: Db, orderId: number) {
   const order = getOrder(db, orderId);
   if (!order) throw new ActionRefused(404, 'Order not found');
-  if (!EDITABLE.has(order.status)) throw new ActionRefused(409, `This order is ${order.status.replace('_', ' ')} and can no longer be changed`);
+  if (order.status === 'post_failed') {
+    if (order.post_uncertain) {
+      throw new ActionRefused(409, 'The last send may have reached your business system. Check there first; you can send it again (it will not duplicate) or reject it, but not change it.');
+    }
+    db.prepare("UPDATE orders SET status = 'review', post_error = NULL, idempotency_key = ? WHERE id = ?").run(randomUUID(), orderId);
+    return getOrder(db, orderId)!;
+  }
+  if (order.status !== 'review') throw new ActionRefused(409, `This order is ${order.status.replace('_', ' ')} and can no longer be changed`);
   return order;
 }
 
@@ -34,17 +46,20 @@ export function updateLine(db: Db, userId: number, orderId: number, lineId: numb
     if (!line) throw new ActionRefused(404, 'Line not found');
     let sku = line.sku;
     let source = line.match_source;
+    let confirmed = line.match_confirmed;
     if (patch.sku !== undefined && patch.sku !== line.sku) {
       if (patch.sku !== null && !getItemBySku(db, patch.sku)) throw new ActionRefused(400, `${patch.sku} is not in the catalogue`);
       sku = patch.sku === null ? null : getItemBySku(db, patch.sku)!.sku;
       source = sku ? 'manual' : null;
-      if (sku && order.customer_id) saveAlias(db, order.customer_id, line, sku);
+      confirmed = sku ? 1 : 0;
+      if (sku && order.customer_id) saveAlias(db, order.customer_id, line, sku, 'manual');
     }
     db.prepare(
-      'UPDATE order_lines SET sku = ?, match_source = ?, qty = ?, unit = ?, unit_price_cents = ?, raw_text = ? WHERE id = ?',
+      'UPDATE order_lines SET sku = ?, match_source = ?, match_confirmed = ?, qty = ?, unit = ?, unit_price_cents = ?, raw_text = ? WHERE id = ?',
     ).run(
       sku,
       source,
+      confirmed,
       patch.qty ?? line.qty,
       patch.unit !== undefined ? patch.unit : line.unit,
       patch.unitPriceCents !== undefined ? patch.unitPriceCents : line.unit_price_cents,
@@ -63,7 +78,7 @@ export function addLine(db: Db, userId: number, orderId: number, input: { sku: s
     if (!item) throw new ActionRefused(400, `${input.sku} is not in the catalogue`);
     const next = (db.prepare('SELECT coalesce(max(line_no), 0) + 1 AS n FROM order_lines WHERE order_id = ?').get(orderId) as { n: number }).n;
     db.prepare(
-      "INSERT INTO order_lines (order_id, line_no, raw_text, qty, unit, sku, match_source) VALUES (?, ?, ?, ?, ?, ?, 'manual')",
+      "INSERT INTO order_lines (order_id, line_no, raw_text, qty, unit, sku, match_source, match_confirmed) VALUES (?, ?, ?, ?, ?, ?, 'manual', 1)",
     ).run(orderId, next, `${item.sku} ${item.name}`, input.qty, input.unit ?? item.unit, item.sku);
     audit(db, userId, 'order.line_add', 'order', orderId, { sku: item.sku, qty: input.qty });
     return recomputeFlags(db, orderId);
@@ -114,7 +129,15 @@ export function approveOrder(db: Db, user: { id: number; role: string }, orderId
         throw new ActionRefused(409, 'Every line needs a catalogue product and the order needs a customer before it can be approved');
       }
     }
-    if (order.customer_id) for (const l of lines) if (l.match_source === 'ai' && l.sku) saveAlias(db, order.customer_id, l, l.sku);
+    // Approval teaches matching: an approved AI suggestion is remembered but still checked next time;
+    // approving a remembered-but-unconfirmed match a second time confirms it for good.
+    if (order.customer_id) {
+      for (const l of lines) {
+        if (!l.sku) continue;
+        if (l.match_source === 'ai') saveAlias(db, order.customer_id, l, l.sku, 'approved_ai');
+        if (l.match_source === 'alias' && !l.match_confirmed) saveAlias(db, order.customer_id, l, l.sku, 'manual');
+      }
+    }
     setStatus(db, orderId, 'approved');
     audit(db, user.id, override ? 'order.approve_override' : 'order.approve', 'order', orderId, override ? { reason: override.reason, errors } : {});
     return getOrder(db, orderId)!;
@@ -123,9 +146,11 @@ export function approveOrder(db: Db, user: { id: number; role: string }, orderId
 
 export function rejectOrder(db: Db, userId: number, orderId: number, reason?: string) {
   return tx(db, () => {
-    editableOrder(db, orderId);
+    const order = getOrder(db, orderId);
+    if (!order) throw new ActionRefused(404, 'Order not found');
+    if (order.status !== 'review' && order.status !== 'post_failed') throw new ActionRefused(409, `This order is ${order.status.replace('_', ' ')} and can no longer be rejected`);
     setStatus(db, orderId, 'rejected');
-    audit(db, userId, 'order.reject', 'order', orderId, { reason });
+    audit(db, userId, 'order.reject', 'order', orderId, { reason, after_uncertain_send: Boolean(order.post_uncertain) });
     return getOrder(db, orderId)!;
   });
 }

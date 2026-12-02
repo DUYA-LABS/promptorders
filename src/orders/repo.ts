@@ -20,6 +20,8 @@ export type OrderRow = {
   external_url: string | null;
   post_error: string | null;
   extraction_error: string | null;
+  post_uncertain: number;
+  exported_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -35,6 +37,7 @@ export type LineRow = {
   unit_price_cents: number | null;
   sku: string | null;
   match_source: 'sku' | 'alias' | 'ai' | 'manual' | null;
+  match_confirmed: number;
   candidates: string[];
   flags: Flag[];
 };
@@ -64,6 +67,7 @@ export type NewLine = {
   unitPriceCents?: number | null;
   sku: string | null;
   matchSource: LineRow['match_source'];
+  matchConfirmed?: boolean;
   candidates?: string[];
 };
 
@@ -83,11 +87,11 @@ export function insertOrder(db: Db, o: NewOrder, lines: NewLine[]): number {
 export function insertLine(db: Db, orderId: number, lineNo: number, l: NewLine): number {
   const r = db
     .prepare(
-      `INSERT INTO order_lines (order_id, line_no, raw_text, raw_code, qty, unit, unit_price_cents, sku, match_source, candidates)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO order_lines (order_id, line_no, raw_text, raw_code, qty, unit, unit_price_cents, sku, match_source, match_confirmed, candidates)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(orderId, lineNo, l.rawText, l.rawCode ?? null, l.qty, l.unit ?? null, l.unitPriceCents ?? null, l.sku, l.matchSource,
-      JSON.stringify(l.candidates ?? []));
+      l.matchConfirmed ? 1 : 0, JSON.stringify(l.candidates ?? []));
   return Number(r.lastInsertRowid);
 }
 

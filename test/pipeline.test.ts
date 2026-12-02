@@ -9,7 +9,7 @@ import { importCatalogueCsv } from '../src/catalogue/repo.js';
 import { importCustomersCsv } from '../src/customers/repo.js';
 import { storeDocument } from '../src/intake/store.js';
 import { processDocument } from '../src/pipeline/process.js';
-import { matchLine, normaliseText } from '../src/pipeline/match.js';
+import { matchLine, normaliseText, isVague } from '../src/pipeline/match.js';
 import { getLines, getOrder } from '../src/orders/repo.js';
 import { approveOrder, updateLine, ActionRefused } from '../src/orders/actions.js';
 
@@ -238,5 +238,60 @@ describe('documents with several orders', () => {
     const [oid] = await processDocument({ db, dataDir: dir, ai, today }, id);
     expect(getLines(db, oid!)[0]!.flags.map((f) => f.code)).toEqual(['unknown_product']);
     expect((db.prepare('select status from documents where id=?').get(id) as { status: string }).status).toBe('done');
+  });
+});
+
+describe('what gets learned', () => {
+  it('never learns vague wording like "same as last week" or a single word', () => {
+    expect(isVague('same as last week')).toBe(true);
+    expect(isVague('the usual')).toBe(true);
+    expect(isVague('gloves')).toBe(true);
+    expect(isVague('towels 600ft')).toBe(false);
+    expect(isVague('blue gloves big')).toBe(false);
+  });
+
+  it('a correction of "same as last week" does not make next week match silently', async () => {
+    const first = scriptedAi({ extract: order([{ rawText: 'same as last week', quantity: 1 }]) });
+    const [id] = await processDocument({ db, dataDir: dir, ai: first.ai, today }, doc('one'));
+    updateLine(db, 1, id!, getLines(db, id!)[0]!.id, { sku: 'HLF-1001' });
+    const second = scriptedAi({ extract: order([{ rawText: 'same as last week', quantity: 1 }], { poNumber: '9' }) });
+    const [id2] = await processDocument({ db, dataDir: dir, ai: second.ai, today }, doc('two'));
+    expect(getLines(db, id2!)[0]!.sku).toBeNull();
+  });
+
+  it('an approved AI guess is remembered but still flagged until a person confirms it again', async () => {
+    setSetting(db, 'auto_post', 'true');
+    const first = scriptedAi({ extract: order([{ rawText: 'towels 600ft', quantity: 1, unit: 'cs' }]), choose: () => ({ sku: 'HLF-2001' }) });
+    const [id] = await processDocument({ db, dataDir: dir, ai: first.ai, today }, doc('one'));
+    approveOrder(db, { id: 1, role: 'reviewer' }, id!);
+    const second = scriptedAi({ extract: order([{ rawText: 'towels 600ft', quantity: 2, unit: 'cs' }], { poNumber: '9' }) });
+    const [id2] = await processDocument({ db, dataDir: dir, ai: second.ai, today }, doc('two'));
+    expect(getLines(db, id2!)[0]!.flags.map((f) => f.code)).toEqual(['learned_match']);
+    expect(getOrder(db, id2!)!.status).toBe('review');
+    approveOrder(db, { id: 1, role: 'reviewer' }, id2!);
+    const third = scriptedAi({ extract: order([{ rawText: 'towels 600ft', quantity: 3, unit: 'cs' }], { poNumber: '10' }) });
+    const [id3] = await processDocument({ db, dataDir: dir, ai: third.ai, today }, doc('three'));
+    expect(getLines(db, id3!)[0]!.flags).toEqual([]);
+  });
+});
+
+describe('catalogue data problems', () => {
+  it('warns when a SKU matches but the description is about something else', async () => {
+    const { ai } = scriptedAi({ extract: order([{ rawText: '1001 cocktail napkins white', sku: 'HLF-1001', quantity: 2 }]) });
+    const [id] = await processDocument({ db, dataDir: dir, ai, today }, doc());
+    expect(getLines(db, id!)[0]!.flags.map((f) => f.code)).toEqual(['sku_description']);
+  });
+
+  it('does not warn when the description agrees with the SKU', async () => {
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'HLF-1001 Nitrile gloves L, powder-free blue', sku: 'HLF-1001', quantity: 2 }]) });
+    const [id] = await processDocument({ db, dataDir: dir, ai, today }, doc());
+    expect(getLines(db, id!)[0]!.flags).toEqual([]);
+  });
+
+  it('warns about a product with no catalogue price, and skips the unit check when the unit is unknown', async () => {
+    db.prepare("update catalogue_items set price_cents = 0, unit = '' where sku = 'HLF-3001'").run();
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'HLF-3001 fryer oil', sku: 'HLF-3001', quantity: 2, unit: 'cs' }]) });
+    const [id] = await processDocument({ db, dataDir: dir, ai, today }, doc());
+    expect(getLines(db, id!)[0]!.flags.map((f) => f.code)).toEqual(['no_price']);
   });
 });

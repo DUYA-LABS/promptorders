@@ -5,6 +5,7 @@ import { exportOrdersCsv } from '../src/connectors/csv.js';
 import { exchangeCode, qboConnector } from '../src/connectors/qbo.js';
 import { postOrderJob } from '../src/orders/post.js';
 import { getOrder, insertOrder } from '../src/orders/repo.js';
+import { rejectOrder, updateOrder } from '../src/orders/actions.js';
 import { importCatalogueCsv } from '../src/catalogue/repo.js';
 import { importCustomersCsv } from '../src/customers/repo.js';
 import { parseCsv } from '../src/csv.js';
@@ -177,5 +178,56 @@ describe('QuickBooks Online', () => {
     expect(await qbo.syncCustomers!()).toEqual({ inserted: 1, updated: 0 });
     expect(db.prepare("select external_id, price_cents from catalogue_items where sku='HLF-1001'").get()).toMatchObject({ external_id: '11', price_cents: 910 });
     expect(db.prepare("select customer_id from customer_contacts where email='dana@bistro21.test'").get()).toBeTruthy();
+  });
+});
+
+describe('after a failed send', () => {
+  it('a definitely refused send can be edited, which sends it back for approval with a new send key', async () => {
+    const id = seed(false);
+    setSetting(db, 'connector', 'qbo');
+    const f = qboFetch([tokenReply]);
+    await connect(f);
+    await expect(postOrderJob({ db, config, fetch: f.fn }, id)).rejects.toBeInstanceOf(PermanentJobError);
+    const before = getOrder(db, id)!;
+    expect(before).toMatchObject({ status: 'post_failed', post_uncertain: 0 });
+    db.exec("insert into users (id, email, name, password_hash, role) values (1, 'r@x.test', 'R', 'x', 'reviewer')");
+    updateOrder(db, 1, id, { poNumber: '4471-B' });
+    const after = getOrder(db, id)!;
+    expect(after.status).toBe('review');
+    expect(after.idempotency_key).not.toBe(before.idempotency_key);
+  });
+
+  it('a send with an unknown outcome cannot be edited, only re-sent or rejected', async () => {
+    const id = seed();
+    setSetting(db, 'connector', 'qbo');
+    const f = qboFetch([tokenReply, new DOMException('timeout', 'TimeoutError') as unknown as Error]);
+    await connect(f);
+    await expect(postOrderJob({ db, config, fetch: f.fn }, id)).rejects.toThrow();
+    expect(getOrder(db, id)).toMatchObject({ status: 'post_failed', post_uncertain: 1 });
+    db.exec("insert into users (id, email, name, password_hash, role) values (1, 'r@x.test', 'R', 'x', 'reviewer')");
+    expect(() => updateOrder(db, 1, id, { poNumber: 'X' })).toThrow(/may have reached/);
+    expect(rejectOrder(db, 1, id, 'handled in QuickBooks').status).toBe('rejected');
+  });
+});
+
+describe('QuickBooks catalogue data', () => {
+  it('does not overwrite a price with $0 when QuickBooks has none, and leaves new units empty', async () => {
+    importCatalogueCsv(db, 'sku,name,unit,price\nHLF-1001,Nitrile gloves L,bx,8.99\n');
+    const f = qboFetch([tokenReply, { status: 200, body: { QueryResponse: { Item: [{ Id: '11', Name: 'Nitrile gloves L', Sku: 'HLF-1001' }, { Id: '30', Name: 'Ice', Sku: 'ICE-1' }] } } }]);
+    await connect(f);
+    await qboConnector(db, config, f.fn).syncCatalogue!();
+    expect(db.prepare("select price_cents, unit from catalogue_items where sku='HLF-1001'").get()).toMatchObject({ price_cents: 899, unit: 'bx' });
+    expect(db.prepare("select price_cents, unit from catalogue_items where sku='ICE-1'").get()).toMatchObject({ price_cents: 0, unit: '' });
+  });
+
+  it('refuses to send a line with no price instead of posting $0', async () => {
+    const id = seed();
+    db.prepare("update catalogue_items set price_cents = 0 where sku = 'HLF-2001'").run();
+    setSetting(db, 'connector', 'qbo');
+    const f = qboFetch([tokenReply]);
+    await connect(f);
+    await expect(postOrderJob({ db, config, fetch: f.fn }, id)).rejects.toBeInstanceOf(PermanentJobError);
+    expect(getOrder(db, id)!.post_error).toMatch(/no price/);
+    expect(f.calls).toHaveLength(1);
   });
 });

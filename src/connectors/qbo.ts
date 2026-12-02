@@ -153,14 +153,16 @@ export function qboConnector(db: Db, config: Config, doFetch: typeof fetch = fet
       tx(db, () => {
         for (const i of items) {
           const sku = (i.Sku || i.Name).trim();
-          const price = Math.round((i.UnitPrice ?? 0) * 100);
+          // Items priced per customer have no UnitPrice: keep any price we already have rather than writing $0.
+          const price = i.UnitPrice != null ? Math.round(i.UnitPrice * 100) : null;
           const existing = db.prepare('SELECT id FROM catalogue_items WHERE sku = ? OR external_id = ?').get(sku, i.Id) as { id: number } | undefined;
           if (existing) {
-            db.prepare('UPDATE catalogue_items SET external_id = ?, name = ?, price_cents = ?, active = 1 WHERE id = ?').run(i.Id, i.Name, price, existing.id);
+            db.prepare('UPDATE catalogue_items SET external_id = ?, name = ?, price_cents = coalesce(?, price_cents), active = 1 WHERE id = ?').run(i.Id, i.Name, price, existing.id);
             updated++;
           } else {
-            db.prepare("INSERT INTO catalogue_items (sku, name, description, unit, price_cents, external_id) VALUES (?, ?, ?, 'ea', ?, ?)").run(
-              sku, i.Name, i.Description ?? '', price, i.Id);
+            // QuickBooks has no selling unit; leave it empty so orders are not flagged against a made-up unit.
+            db.prepare("INSERT INTO catalogue_items (sku, name, description, unit, price_cents, external_id) VALUES (?, ?, ?, '', ?, ?)").run(
+              sku, i.Name, i.Description ?? '', price ?? 0, i.Id);
             inserted++;
           }
         }
@@ -197,6 +199,8 @@ export function qboConnector(db: Db, config: Config, doFetch: typeof fetch = fet
       const unlinked = o.lines.filter((l) => !l.item.external_id).map((l) => l.item.sku);
       if (unlinked.length) throw new ConnectorError(`These items are not linked to QuickBooks: ${unlinked.join(', ')}. Run "Sync from QuickBooks".`);
 
+      const unpriced = o.lines.filter((l) => l.item.price_cents === 0).map((l) => l.item.sku);
+      if (unpriced.length) throw new ConnectorError(`These items have no price in your catalogue: ${unpriced.join(', ')}. Add prices, then send again.`);
       const record = getSetting(db, 'qbo_record') === 'invoice' ? 'Invoice' : 'Estimate';
       const payload = {
         CustomerRef: { value: o.customer.external_id },

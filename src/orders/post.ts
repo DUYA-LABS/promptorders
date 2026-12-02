@@ -27,8 +27,10 @@ export async function postOrderJob(deps: PostDeps, orderId: number): Promise<voi
   const order = getOrder(db, orderId);
   if (!order || order.status === 'posted' || !POSTABLE.has(order.status)) return;
 
-  const fail = (message: string) => {
+  // uncertain: the request may have reached the business system. Stays set until a send succeeds.
+  const fail = (message: string, uncertain = false) => {
     setStatus(db, orderId, 'post_failed', { post_error: message });
+    if (uncertain) db.prepare('UPDATE orders SET post_uncertain = 1 WHERE id = ?').run(orderId);
     audit(db, null, 'order.post_failed', 'order', orderId, { message });
   };
 
@@ -44,7 +46,7 @@ export async function postOrderJob(deps: PostDeps, orderId: number): Promise<voi
   try {
     const result = await connector.postOrder({ order, customer, lines: lines as PostableOrder['lines'] }, order.idempotency_key);
     db.prepare(
-      `UPDATE orders SET status = 'posted', external_id = ?, external_url = ?, post_error = NULL,
+      `UPDATE orders SET status = 'posted', external_id = ?, external_url = ?, post_error = NULL, post_uncertain = 0,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`,
     ).run(result.externalId, result.externalUrl ?? null, orderId);
     audit(db, null, 'order.posted', 'order', orderId, { connector: connector.id, externalId: result.externalId });
@@ -55,7 +57,7 @@ export async function postOrderJob(deps: PostDeps, orderId: number): Promise<voi
       throw new PermanentJobError(message);
     }
     // Temporary (timeout, outage): record it and let the job runner try again with the same key.
-    fail(`${message}. Retrying automatically.`);
+    fail(`${message}. Retrying automatically.`, true);
     throw e;
   }
 }

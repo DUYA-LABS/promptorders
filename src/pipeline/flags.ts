@@ -9,7 +9,10 @@ export type FlagCode =
   | 'unusual_quantity'
   | 'missing_ship_to'
   | 'missing_ship_date'
-  | 'ai_match';
+  | 'ai_match'
+  | 'learned_match'
+  | 'no_price'
+  | 'sku_description';
 
 /**
  * error: the order cannot be approved until it is fixed (or the owner overrides with a reason).
@@ -31,6 +34,9 @@ export const SEVERITY: Record<FlagCode, Severity> = {
   missing_ship_to: 'warning',
   missing_ship_date: 'warning',
   ai_match: 'warning',
+  learned_match: 'warning',
+  no_price: 'warning',
+  sku_description: 'warning',
 };
 
 export const flag = (code: FlagCode, message: string, line?: number): Flag => ({ code, severity: SEVERITY[code], message, ...(line ? { line } : {}) });

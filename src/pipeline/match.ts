@@ -4,7 +4,8 @@ import { AiOutputError, type AiClient } from '../ai/index.js';
 import { searchCatalogue, type CatalogueItem } from '../catalogue/repo.js';
 
 export type MatchSource = 'sku' | 'alias' | 'ai';
-export type MatchResult = { sku: string | null; source: MatchSource | null; candidates: string[] };
+/** confirmed: a person chose this product for this customer's wording, so it needs no second look. */
+export type MatchResult = { sku: string | null; source: MatchSource | null; candidates: string[]; confirmed: boolean };
 export type LineToMatch = { rawText: string; sku?: string; customerCode?: string; unit?: string };
 
 /** "hlf-1001 " → "HLF1001": codes are compared without case, spaces or punctuation. */
@@ -32,13 +33,42 @@ function itemByCode(db: Db, code: string): CatalogueItem | null {
   return row ? { ...row } : null;
 }
 
-function aliasSku(db: Db, customerId: number, kind: 'code' | 'text', value: string): string | null {
+function aliasFor(db: Db, customerId: number, kind: 'code' | 'text', value: string): { sku: string; confirmed: boolean } | null {
   if (!value) return null;
-  const row = db.prepare('SELECT sku FROM customer_aliases WHERE customer_id = ? AND kind = ? AND value = ?').get(customerId, kind, value) as
-    | { sku: string }
+  const row = db.prepare('SELECT sku, source FROM customer_aliases WHERE customer_id = ? AND kind = ? AND value = ?').get(customerId, kind, value) as
+    | { sku: string; source: string }
     | undefined;
   // An alias can outlive its catalogue item; only trust it if the item still exists.
-  return row && itemByCode(db, row.sku) ? row.sku : null;
+  return row && itemByCode(db, row.sku) ? { sku: row.sku, confirmed: row.source === 'manual' } : null;
+}
+
+const VAGUE = /\b(usual|same|again|regular|standing|repeat|before|last (week|time|order|month)|as always|everything|the rest)\b/;
+
+/** Wording too vague to learn from: it would make a guess repeat silently on every future order. */
+export function isVague(text: string): boolean {
+  const words = text.split(' ').filter((w) => w.length >= 3 && /\p{L}/u.test(w));
+  return words.length < 2 || VAGUE.test(text);
+}
+
+/** Records what a customer meant. 'manual' = a person picked it; 'approved_ai' = a person approved an AI suggestion. */
+export function saveAlias(
+  db: Db,
+  customerId: number,
+  line: { raw_code: string | null; raw_text: string },
+  sku: string,
+  source: 'manual' | 'approved_ai',
+): void {
+  // A manual pick always wins. An approved AI suggestion never downgrades an existing manual alias
+  // for the same product, but replaces one for a different product.
+  const upsert = db.prepare(
+    `INSERT INTO customer_aliases (customer_id, kind, value, sku, source) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (customer_id, kind, value) DO UPDATE SET
+       source = CASE WHEN excluded.source = 'manual' OR customer_aliases.sku != excluded.sku THEN excluded.source ELSE customer_aliases.source END,
+       sku = excluded.sku`,
+  );
+  if (line.raw_code && normaliseCode(line.raw_code) && !itemByCode(db, line.raw_code)) upsert.run(customerId, 'code', normaliseCode(line.raw_code), sku, source);
+  const text = normaliseText(line.raw_text);
+  if (text && !isVague(text)) upsert.run(customerId, 'text', text, sku, source);
 }
 
 const ChoiceSchema = z.object({
@@ -55,21 +85,21 @@ export async function matchLine(db: Db, ai: AiClient | null, customerId: number 
   // 1. The supplier's own SKU, written on the order.
   if (line.sku) {
     const item = itemByCode(db, line.sku);
-    if (item) return { sku: item.sku, source: 'sku', candidates: [] };
+    if (item) return { sku: item.sku, source: 'sku', candidates: [], confirmed: true };
   }
   // 2. What this customer has meant before (learned from corrections and approvals).
   if (customerId) {
     for (const code of [line.customerCode, line.sku]) {
-      const hit = code ? aliasSku(db, customerId, 'code', normaliseCode(code)) : null;
-      if (hit) return { sku: hit, source: 'alias', candidates: [] };
+      const hit = code ? aliasFor(db, customerId, 'code', normaliseCode(code)) : null;
+      if (hit) return { ...hit, source: 'alias', candidates: [] };
     }
-    const byText = aliasSku(db, customerId, 'text', normaliseText(line.rawText));
-    if (byText) return { sku: byText, source: 'alias', candidates: [] };
+    const byText = aliasFor(db, customerId, 'text', normaliseText(line.rawText));
+    if (byText) return { ...byText, source: 'alias', candidates: [] };
   }
   // 3. Search the catalogue, then let the AI pick from that shortlist only.
   const shortlist = searchCatalogue(db, [line.rawText, line.sku, line.customerCode].filter(Boolean).join(' '), 8);
   const candidates = shortlist.map((i) => i.sku);
-  if (!shortlist.length || !ai) return { sku: null, source: null, candidates };
+  if (!shortlist.length || !ai) return { sku: null, source: null, candidates, confirmed: false };
 
   const list = shortlist.map((i) => `- SKU ${i.sku}: ${i.name}${i.description ? ` (${i.description})` : ''}, sold per ${i.unit}`).join('\n');
   try {
@@ -81,22 +111,11 @@ export async function matchLine(db: Db, ai: AiClient | null, customerId: number 
     });
     // The AI may only choose from the list we gave it. Anything else is treated as "no match".
     const picked = choice.sku ? shortlist.find((i) => normaliseCode(i.sku) === normaliseCode(choice.sku!)) : undefined;
-    return picked ? { sku: picked.sku, source: 'ai', candidates } : { sku: null, source: null, candidates };
+    return picked ? { sku: picked.sku, source: 'ai', candidates, confirmed: false } : { sku: null, source: null, candidates, confirmed: false };
   } catch (e) {
     // An unusable answer means "no match": a person picks the product. An outage is different:
     // it is passed up so the whole document is retried later instead of creating needless review work.
-    if (e instanceof AiOutputError) return { sku: null, source: null, candidates };
+    if (e instanceof AiOutputError) return { sku: null, source: null, candidates, confirmed: false };
     throw e;
   }
-}
-
-/** Remembers what a customer meant by a line, so the next order matches without asking. */
-export function saveAlias(db: Db, customerId: number, line: { raw_code: string | null; raw_text: string }, sku: string): void {
-  const upsert = db.prepare(
-    `INSERT INTO customer_aliases (customer_id, kind, value, sku) VALUES (?, ?, ?, ?)
-     ON CONFLICT (customer_id, kind, value) DO UPDATE SET sku = excluded.sku`,
-  );
-  if (line.raw_code && normaliseCode(line.raw_code) && !itemByCode(db, line.raw_code)) upsert.run(customerId, 'code', normaliseCode(line.raw_code), sku);
-  const text = normaliseText(line.raw_text);
-  if (text) upsert.run(customerId, 'text', text, sku);
 }

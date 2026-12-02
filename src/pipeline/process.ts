@@ -97,6 +97,7 @@ export async function processDocument(deps: PipelineDeps, documentId: number): P
           unitPriceCents: l.unitPrice != null ? Math.round(l.unitPrice * 100) : null,
           sku: m.sku,
           matchSource: m.source,
+          matchConfirmed: m.confirmed,
           candidates: m.candidates,
         });
       }

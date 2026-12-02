@@ -40,7 +40,15 @@ export function recomputeFlags(db: Db, orderId: number): { order: OrderRow; line
       lf.push(flag('unknown_product', line.sku ? `${line.sku} is not in the catalogue` : `Could not match "${line.raw_text}" to a catalogue item`, line.line_no));
     } else {
       if (line.match_source === 'ai') lf.push(flag('ai_match', `Matched "${line.raw_text}" to ${item.sku} ${item.name}. Check it is right.`, line.line_no));
-      if (line.unit) {
+      if (line.match_source === 'alias' && !line.match_confirmed) {
+        lf.push(flag('learned_match', `Matched to ${item.sku} ${item.name} because a similar line was approved once before. Check it is right.`, line.line_no));
+      }
+      if (line.match_source === 'sku' && describesSomethingElse(line.raw_text, line.raw_code, item)) {
+        lf.push(flag('sku_description', `The code matches ${item.sku} ${item.name}, but the description on the order says "${line.raw_text}". Check it is the same product.`, line.line_no));
+      }
+      if (item.price_cents === 0) lf.push(flag('no_price', `${item.sku} has no price in your catalogue`, line.line_no));
+      // Products synced from QuickBooks have no unit; nothing to compare against then.
+      if (line.unit && item.unit) {
         const unit = normaliseUnit(line.unit);
         if (unit !== item.unit) lf.push(flag('unit_mismatch', `Ordered in "${line.unit}" but ${item.sku} is sold per ${item.unit}`, line.line_no));
       }
@@ -70,4 +78,22 @@ function unusualQuantity(db: Db, customerId: number | null, sku: string, qty: nu
     .get(customerId, sku, orderId) as { n: number; maxQty: number | null };
   if (h.n >= MIN_HISTORY && h.maxQty && qty > h.maxQty * QTY_MULTIPLE) return `Quantity ${qty} is much more than this customer usually orders (most so far: ${h.maxQty})`;
   return null;
+}
+
+const STOP = new Set(['the', 'and', 'for', 'with', 'per', 'case', 'cases', 'box', 'boxes', 'each', 'pack', 'packs', 'bag', 'bags', 'roll', 'rolls', 'qty', 'unit', 'item', 'items', 'please', 'order']);
+const words = (s: string) =>
+  new Set(
+    (s.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter((w) => !STOP.has(w)).map((w) => w.replace(/(es|s)$/, '')),
+  );
+
+/**
+ * A SKU written on an order can be the customer's own number that happens to equal one of ours.
+ * If the line also describes the product and none of its words appear in our item, warn.
+ */
+function describesSomethingElse(rawText: string, rawCode: string | null, item: { name: string; description: string; sku: string }): boolean {
+  const said = words(rawText.replace(rawCode ?? item.sku, ' '));
+  if (said.size < 2) return false;
+  const ours = words(`${item.name} ${item.description}`);
+  for (const w of said) for (const o of ours) if (w === o || (w.length >= 4 && (o.startsWith(w) || w.startsWith(o)))) return false;
+  return true;
 }
