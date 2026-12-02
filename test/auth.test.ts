@@ -77,3 +77,19 @@ describe('setup and sign-in', () => {
     expect(rows.map((r) => r.action)).toContain('user.setup');
   });
 });
+
+describe('changing your password', () => {
+  it('needs the current password, then signs out other sessions', async () => {
+    const t = await withOwner(testApp());
+    const first = t.getCookie();
+    t.setCookie('');
+    await t.call('POST', '/api/login', { email: 'owner@example.com', password: 'correct horse battery' });
+    expect((await t.call('POST', '/api/me/password', { current: 'wrong password', next: 'a brand new password' })).status).toBe(400);
+    expect((await t.call('POST', '/api/me/password', { current: 'correct horse battery', next: 'a brand new password' })).status).toBe(200);
+    expect((await t.call('GET', '/api/me')).status).toBe(200);
+    t.setCookie(first);
+    expect((await t.call('GET', '/api/me')).status).toBe(401);
+    t.setCookie('');
+    expect((await t.call('POST', '/api/login', { email: 'owner@example.com', password: 'a brand new password' })).status).toBe(200);
+  });
+});

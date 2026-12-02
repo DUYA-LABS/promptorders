@@ -6,7 +6,7 @@ import { tx } from '../db/index.js';
 import { audit } from '../audit.js';
 import { body, HttpError } from '../http.js';
 import { hashPassword, verifyPassword } from './passwords.js';
-import { createSession, deleteSession, SESSION_COOKIE, SESSION_DAYS } from './sessions.js';
+import { createSession, deleteSession, hashToken, SESSION_COOKIE, SESSION_DAYS } from './sessions.js';
 import { requireUser } from './middleware.js';
 
 const email = z.string().trim().toLowerCase().email().max(200);
@@ -71,6 +71,18 @@ authRoutes.post('/logout', (c) => {
 });
 
 authRoutes.get('/me', requireUser(), (c) => c.json(c.var.user));
+
+authRoutes.post('/me/password', requireUser(), async (c) => {
+  const { db } = c.var.deps;
+  const input = await body(c, z.object({ current: z.string().max(200), next: password }));
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(c.var.user.id) as { password_hash: string };
+  if (!(await verifyPassword(input.current, row.password_hash))) throw new HttpError(400, 'Your current password is not correct');
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(input.next), c.var.user.id);
+  // Sign out every other session for this account; keep the one making the change.
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(c.var.user.id, hashToken(getCookie(c, SESSION_COOKIE) ?? ''));
+  audit(db, c.var.user.id, 'user.password_change', 'user', c.var.user.id);
+  return c.json({ ok: true });
+});
 
 authRoutes.get('/users', requireUser('owner'), (c) =>
   c.json(c.var.deps.db.prepare('SELECT id, email, name, role, created_at FROM users ORDER BY id').all()),
