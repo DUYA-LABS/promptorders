@@ -170,3 +170,11 @@ describe('managing people', () => {
     expect((await t.call('POST', '/api/login', { email: 'rev@example.com', password: 'a new temporary pass' })).status).toBe(200);
   });
 });
+
+describe('owner self-service guard', () => {
+  it('will not set the owner’s own password without the current one', async () => {
+    const { t } = await setup();
+    const me = await (await t.call('GET', '/api/me')).json();
+    expect((await t.call('PATCH', `/api/users/${me.id}`, { password: 'attacker chosen pass' })).status).toBe(409);
+  });
+});

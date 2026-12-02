@@ -17,7 +17,7 @@ const name = z.string().trim().min(1).max(100);
 // Per email from one address: stops guessing. Per email from anywhere: a much higher ceiling, so
 // spreading guesses over many addresses does not help, while a stranger cannot lock the owner out.
 const MAX_FAILED = 10;
-const MAX_FAILED_ANY_ADDRESS = 100;
+const MAX_FAILED_ANY_ADDRESS = 30;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -100,7 +100,7 @@ authRoutes.patch('/users/:id', requireUser('owner'), async (c) => {
   const { db } = c.var.deps;
   const id = idParam(c.req.param('id'));
   const input = await body(c, z.object({ role: z.enum(['owner', 'reviewer']).optional(), disabled: z.boolean().optional(), password: password.optional() }));
-  if (id === c.var.user.id && (input.role || input.disabled !== undefined)) throw new HttpError(409, 'You cannot change your own role or access');
+  if (id === c.var.user.id) throw new HttpError(409, 'Change your own password under "Your password"; your own role and access cannot be changed here');
   const hash = input.password ? await hashPassword(input.password) : null;
   tx(db, () => {
     const target = db.prepare('SELECT role, disabled_at FROM users WHERE id = ?').get(id) as { role: string; disabled_at: string | null } | undefined;
@@ -146,7 +146,10 @@ function startSession(c: Context<AppEnv>, userId: number): void {
  * ceiling still applies then. */
 function clientIp(c: Context<AppEnv>): string {
   try {
-    return getConnInfo(c).remote.address ?? 'unknown';
+    const address = getConnInfo(c).remote.address ?? 'unknown';
+    // One IPv6 user controls a whole /64, so count it as one address.
+    if (address.includes(':') && !address.startsWith('::ffff:')) return address.split(':').slice(0, 4).join(':') + '::/64';
+    return address;
   } catch {
     return 'unknown';
   }
