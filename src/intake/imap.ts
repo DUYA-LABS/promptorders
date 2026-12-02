@@ -2,28 +2,41 @@ import { ImapFlow } from 'imapflow';
 import type { Config } from '../config.js';
 import type { Db } from '../db/index.js';
 import { ingestEmail } from './email.js';
+import { storeRejectedEmail, UploadRejected } from './store.js';
 
 /** The few IMAP operations we need, so polling can be tested without a mail server. */
 export interface ImapLike {
   search(): Promise<number[]>;
-  fetch(uids: number[]): AsyncIterable<{ uid: number; source: Uint8Array }>;
+  /** Must finish the whole fetch before returning: no other IMAP command may run during a fetch. */
+  fetchAll(uids: number[]): Promise<{ uid: number; source: Uint8Array }[]>;
   markSeen(uid: number): Promise<void>;
 }
 
 export type ImapStatus = { configured: boolean; lastPollAt: string | null; lastError: string | null; processed: number };
 
-/** Reads every unseen message once. A message is only marked seen after it was stored. */
+/** Messages per poll, so a full mailbox is worked through in steps without loading it all into memory. */
+const BATCH = 20;
+
+/**
+ * Reads unseen messages. A message is marked seen only after it was stored. A message we can never use
+ * (for example only a .docx attachment) is stored as a failed document a person can see, then marked
+ * seen, so it is neither lost nor retried forever.
+ */
 export async function pollOnce(db: Db, dataDir: string, client: ImapLike): Promise<number> {
-  const uids = await client.search();
+  const uids = (await client.search()).slice(0, BATCH);
   if (!uids.length) return 0;
+  const messages = await client.fetchAll(uids);
   let n = 0;
-  for await (const msg of client.fetch(uids)) {
+  for (const msg of messages) {
     try {
       await ingestEmail(db, dataDir, msg.source, 'imap');
     } catch (e) {
-      // A message we cannot store stays unseen so it can be retried or handled by hand.
-      console.error(`IMAP: could not store message uid ${msg.uid}: ${(e as Error).message}`);
-      continue;
+      if (!(e instanceof UploadRejected)) {
+        // Unexpected (disk full, database busy): leave it unseen and try again next poll.
+        console.error(`IMAP: could not store message uid ${msg.uid}: ${(e as Error).message}`);
+        continue;
+      }
+      storeRejectedEmail(db, dataDir, msg.source, e.message);
     }
     await client.markSeen(msg.uid);
     n++;
@@ -51,11 +64,10 @@ export function startImapPoller(cfg: NonNullable<Config['imap']>, db: Db, dataDi
       try {
         const adapter: ImapLike = {
           search: async () => (await client.search({ seen: false }, { uid: true })) || [],
-          fetch: async function* (uids) {
-            for await (const m of client.fetch(uids, { uid: true, source: true }, { uid: true })) {
-              if (m.source) yield { uid: m.uid, source: m.source };
-            }
-          },
+          fetchAll: async (uids) =>
+            (await client.fetchAll(uids, { uid: true, source: true }, { uid: true }))
+              .filter((m) => m.source)
+              .map((m) => ({ uid: m.uid, source: m.source! })),
           markSeen: async (uid) => {
             await client.messageFlagsAdd(uid, ['\\Seen'], { uid: true });
           },

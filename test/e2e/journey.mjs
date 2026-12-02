@@ -74,8 +74,8 @@ try {
   await page.getByRole('button', { name: 'Approve and send' }).click();
   await page.waitForTimeout(500);
   await page.goto(orderUrl);
-  await page.getByText(/^Sent/).waitFor({ timeout: 20000 }).catch(() => {});
-  check('approved order is sent', await page.getByText(/^Sent/).isVisible());
+  await page.locator('.notice-success').filter({ hasText: /^Sent/ }).waitFor({ timeout: 20000 }).catch(() => {});
+  check('approved order is sent', await page.locator('.notice-success').filter({ hasText: /^Sent/ }).isVisible());
 
   // Product picker on an AI-matched line
   await openOrder('Harbor Grill');

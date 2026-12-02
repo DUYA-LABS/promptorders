@@ -7,7 +7,7 @@ const STALE_MS = 10 * 60_000;
 
 export type Job = { id: number; type: JobType; payload: string; attempts: number };
 export type Handlers = Partial<Record<JobType, (payload: Record<string, unknown>) => Promise<void>>>;
-export type RunnerOptions = { concurrency?: number; pollMs?: number; onDead?: (job: Job, error: Error) => void };
+export type RunnerOptions = { concurrency?: number; pollMs?: number; sweepMs?: number; onDead?: (job: Job, error: Error) => void };
 
 /** Retrying will not help (for example the order is not linked to QuickBooks); stop now. */
 export class PermanentJobError extends Error {}
@@ -63,13 +63,24 @@ export async function runOnce(db: Db, handlers: Handlers, opts: RunnerOptions = 
 export function startRunner(db: Db, handlers: Handlers, opts: RunnerOptions = {}) {
   const concurrency = opts.concurrency ?? 2;
   const pollMs = opts.pollMs ?? 1000;
-  // Jobs still "running" from before a crash or restart go back in the queue.
-  db.prepare("UPDATE jobs SET status = 'queued', locked_at = NULL WHERE status = 'running' AND locked_at < ?").run(
-    new Date(Date.now() - STALE_MS).toISOString(),
-  );
+  // PromptOrders runs one process, so any job still marked "running" at startup was cut off by a crash
+  // or restart (however recently): put it back in the queue. Handlers are safe to run again.
+  db.prepare("UPDATE jobs SET status = 'queued', locked_at = NULL WHERE status = 'running'").run();
 
   let stopped = false;
   const inFlight = new Set<Promise<void>>();
+  const runningIds = new Set<number>();
+
+  // Safety net while running: a "running" job this process is not working on is orphaned.
+  const sweep = setInterval(() => {
+    try {
+      const rows = db.prepare("SELECT id FROM jobs WHERE status = 'running' AND locked_at < ?").all(new Date(Date.now() - STALE_MS).toISOString()) as { id: number }[];
+      for (const r of rows) if (!runningIds.has(r.id)) db.prepare("UPDATE jobs SET status = 'queued', locked_at = NULL WHERE id = ? AND status = 'running'").run(r.id);
+    } catch (e) {
+      console.error('Job sweep failed', e);
+    }
+  }, opts.sweepMs ?? 60_000);
+  sweep.unref();
 
   async function worker(): Promise<void> {
     while (!stopped) {
@@ -83,10 +94,12 @@ export function startRunner(db: Db, handlers: Handlers, opts: RunnerOptions = {}
         await new Promise((r) => setTimeout(r, pollMs));
         continue;
       }
+      runningIds.add(job.id);
       const p = execute(db, job, handlers, opts);
       inFlight.add(p);
       await p;
       inFlight.delete(p);
+      runningIds.delete(job.id);
     }
   }
 
@@ -94,6 +107,7 @@ export function startRunner(db: Db, handlers: Handlers, opts: RunnerOptions = {}
   return {
     async stop(): Promise<void> {
       stopped = true;
+      clearInterval(sweep);
       await Promise.all([...inFlight]);
       await Promise.all(workers);
     },

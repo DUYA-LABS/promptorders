@@ -97,30 +97,58 @@ describe('ingestEmail', () => {
   });
 });
 
+/** A fake mailbox that, like a real IMAP server, deadlocks if a command is sent while a fetch is open. */
+function fakeMailbox(messages: { uid: number; source: Buffer }[]) {
+  const seen: number[] = [];
+  let fetching = false;
+  const client: ImapLike = {
+    async search() { return messages.map((m) => m.uid); },
+    async fetchAll(uids) {
+      fetching = true;
+      await new Promise((r) => setTimeout(r, 5));
+      fetching = false;
+      return messages.filter((m) => uids.includes(m.uid));
+    },
+    async markSeen(uid) {
+      if (fetching) throw new Error('IMAP command sent during a fetch (would deadlock)');
+      seen.push(uid);
+    },
+  };
+  return { client, seen };
+}
+
 describe('IMAP polling', () => {
-  it('ingests unseen messages and marks them seen', async () => {
+  it('reads every unseen message and marks each seen, never during the fetch', async () => {
     const db = openDb(':memory:');
-    const seen: number[] = [];
-    const client: ImapLike = {
-      async search() { return [11]; },
-      async *fetch() { yield { uid: 11, source: eml({ from: 'chef@x.test', subject: 'o', body: 'Send 1 cs HLF-1' }) }; },
-      async markSeen(uid) { seen.push(uid); },
-    };
-    const n = await pollOnce(db, tmp(), client);
-    expect(n).toBe(1);
-    expect(seen).toEqual([11]);
+    const box = fakeMailbox([1, 2, 3].map((uid) => ({ uid, source: eml({ from: 'chef@x.test', subject: `o${uid}`, body: `Send ${uid} cs HLF-1`, id: `m${uid}` }) })));
+    expect(await pollOnce(db, tmp(), box.client)).toBe(3);
+    expect(box.seen).toEqual([1, 2, 3]);
+    expect((db.prepare("select count(*) n from documents where status='queued'").get() as { n: number }).n).toBe(3);
   });
 
-  it('does not mark a message seen if storing it failed', async () => {
+  it('keeps an unusable email as a failed document a person can see, and stops retrying it', async () => {
     const db = openDb(':memory:');
-    const seen: number[] = [];
-    const client: ImapLike = {
-      async search() { return [12]; },
-      async *fetch() { yield { uid: 12, source: Buffer.from('garbage without headers') }; },
-      async markSeen(uid) { seen.push(uid); },
-    };
-    await pollOnce(db, '\u0000bad-dir', client).catch(() => {});
-    expect(seen).toEqual([]);
+    const box = fakeMailbox([{ uid: 9, source: eml({ from: 'Bo <bo@x.test>', subject: 'see doc', body: '', attachments: [{ name: 'po.docx', type: 'application/octet-stream', data: Buffer.from([0, 1, 2]) }] }) }]);
+    await pollOnce(db, tmp(), box.client);
+    expect(box.seen).toEqual([9]);
+    expect(db.prepare("select status, sender, subject, error from documents").get()).toMatchObject({ status: 'failed', sender: 'bo@x.test', subject: 'see doc', error: expect.stringMatching(/no text/) });
+  });
+
+  it('leaves a message unseen when storing it fails unexpectedly', async () => {
+    const db = openDb(':memory:');
+    const box = fakeMailbox([{ uid: 12, source: eml({ from: 'chef@x.test', subject: 'o', body: 'Send 1 cs' }) }]);
+    await pollOnce(db, '\u0000bad-dir', box.client).catch(() => {});
+    expect(box.seen).toEqual([]);
+  });
+});
+
+describe('re-sent files', () => {
+  it('reads an identical file again when it arrives days later (standing orders)', () => {
+    const db = openDb(':memory:');
+    const dir = tmp();
+    const first = storeDocument(db, dir, { source: 'upload', filename: 'weekly.pdf', bytes: PDF });
+    db.prepare('update documents set created_at = ? where id = ?').run(new Date(Date.now() - 4 * 86_400_000).toISOString(), first.document.id);
+    expect(storeDocument(db, dir, { source: 'upload', filename: 'weekly.pdf', bytes: PDF }).duplicate).toBe(false);
   });
 });
 

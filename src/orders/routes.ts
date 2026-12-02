@@ -6,7 +6,7 @@ import { tx } from '../db/index.js';
 import { requireUser } from '../auth/middleware.js';
 import { audit } from '../audit.js';
 import { body, HttpError, idParam } from '../http.js';
-import { enqueue } from '../jobs/queue.js';
+import { enqueue, enqueuePostOnce } from '../jobs/queue.js';
 import { getItemBySku, type CatalogueItem } from '../catalogue/repo.js';
 import { getCustomer } from '../customers/repo.js';
 import { getDocument } from '../intake/store.js';
@@ -26,18 +26,6 @@ function refused<T>(fn: () => T): T {
     if (e instanceof ActionRefused) throw new HttpError(e.status, e.message);
     throw e;
   }
-}
-
-/** Queues a send unless one is already waiting, so double clicks cannot send twice. */
-export function enqueuePostOnce(db: Db, orderId: number): boolean {
-  return tx(db, () => {
-    const pending = db
-      .prepare("SELECT 1 FROM jobs WHERE type = 'post_order' AND status IN ('queued', 'running') AND json_extract(payload, '$.orderId') = ?")
-      .get(orderId);
-    if (pending) return false;
-    enqueue(db, 'post_order', { orderId });
-    return true;
-  });
 }
 
 function orderDetail(db: Db, id: number) {

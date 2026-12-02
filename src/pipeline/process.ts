@@ -7,7 +7,7 @@ import { AiOutputError } from '../ai/index.js';
 import { audit } from '../audit.js';
 import { getDocument } from '../intake/store.js';
 import { prepareDocument, PrepareError } from '../prepare/index.js';
-import { enqueue } from '../jobs/queue.js';
+import { enqueuePostOnce } from '../jobs/queue.js';
 import { getCustomer } from '../customers/repo.js';
 import { insertOrder, setStatus, type NewLine } from '../orders/repo.js';
 import { extractOrders } from './extract.js';
@@ -24,6 +24,23 @@ function setDocStatus(db: Db, id: number, status: string, error: string | null =
   db.prepare('UPDATE documents SET status = ?, error = ? WHERE id = ?').run(status, error, id);
 }
 
+/** Works out each new order's flags; clean orders are approved and queued if auto-send is on. Safe to repeat. */
+function finishOrders(db: Db, documentId: number, ids: number[]): void {
+  for (const id of ids) {
+    const { order, lines } = recomputeFlags(db, id);
+    if (order.status !== 'review') continue;
+    const clean = order.flags.length === 0 && lines.every((l) => l.flags.length === 0);
+    if (!db.prepare("SELECT 1 FROM audit_log WHERE action = 'order.created' AND entity_id = ?").get(id)) {
+      audit(db, null, 'order.created', 'order', id, { documentId, clean });
+    }
+    if (clean && getSetting(db, 'auto_post') === 'true') {
+      setStatus(db, id, 'approved');
+      audit(db, null, 'order.auto_approved', 'order', id);
+      enqueuePostOnce(db, id);
+    }
+  }
+}
+
 /**
  * Reads a stored document and turns it into orders waiting for review.
  * Transient AI outages are thrown so the job runner retries later.
@@ -33,7 +50,12 @@ export async function processDocument(deps: PipelineDeps, documentId: number): P
   const doc = getDocument(db, documentId);
   if (!doc || doc.status === 'duplicate') return [];
   const existing = db.prepare('SELECT id FROM orders WHERE document_id = ?').all(documentId) as { id: number }[];
-  if (existing.length) return existing.map((o) => o.id); // Already processed (a retried job): do not create twice.
+  if (existing.length) {
+    // Orders were saved but the run was cut off before finishing: complete it, never create twice.
+    finishOrders(db, documentId, existing.map((o) => o.id));
+    setDocStatus(db, documentId, 'done');
+    return existing.map((o) => o.id);
+  }
 
   setDocStatus(db, documentId, 'processing');
   try {
@@ -59,7 +81,9 @@ export async function processDocument(deps: PipelineDeps, documentId: number): P
       return [];
     }
 
-    const ids: number[] = [];
+    // Do all the AI work first. Only when every order is ready are they saved, together, so an outage
+    // part-way through can never leave some orders saved and others lost.
+    const ready: { order: Parameters<typeof insertOrder>[1]; lines: NewLine[] }[] = [];
     for (const o of extracted.orders) {
       const customer = identifyCustomer(db, { sender: doc.sender, customerName: o.customerName });
       const lines: NewLine[] = [];
@@ -77,26 +101,14 @@ export async function processDocument(deps: PipelineDeps, documentId: number): P
         });
       }
       const shipTo = o.shipTo ?? (customer.customerId ? getCustomer(db, customer.customerId)?.ship_to : null) ?? null;
-      const id = tx(db, () =>
-        insertOrder(
-          db,
-          { documentId, customerId: customer.customerId, customerNameRaw: o.customerName, poNumber: o.poNumber, shipDate: o.shipDate, shipTo, notes: o.notes },
-          lines,
-        ),
-      );
-      ids.push(id);
+      ready.push({
+        order: { documentId, customerId: customer.customerId, customerNameRaw: o.customerName, poNumber: o.poNumber, shipDate: o.shipDate, shipTo, notes: o.notes },
+        lines,
+      });
     }
 
-    for (const id of ids) {
-      const { order, lines } = recomputeFlags(db, id);
-      const clean = order.flags.length === 0 && lines.every((l) => l.flags.length === 0);
-      audit(db, null, 'order.created', 'order', id, { documentId, clean });
-      if (clean && getSetting(db, 'auto_post') === 'true') {
-        setStatus(db, id, 'approved');
-        audit(db, null, 'order.auto_approved', 'order', id);
-        enqueue(db, 'post_order', { orderId: id });
-      }
-    }
+    const ids = tx(db, () => ready.map((r) => insertOrder(db, r.order, r.lines)));
+    finishOrders(db, documentId, ids);
     setDocStatus(db, documentId, 'done');
     return ids;
   } catch (e) {

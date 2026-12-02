@@ -53,10 +53,10 @@ describe('job runner', () => {
     expect(ran).toBe(false);
   });
 
-  it('recovers jobs left running by a crash', async () => {
+  it('recovers a job cut off by a restart seconds ago', async () => {
     const db = openDb(':memory:');
     const id = enqueue(db, 'post_order', { orderId: 1 });
-    db.prepare("update jobs set status='running', locked_at=? where id=?").run(new Date(Date.now() - 11 * 60_000).toISOString(), id);
+    db.prepare("update jobs set status='running', locked_at=? where id=?").run(new Date(Date.now() - 5_000).toISOString(), id);
     let ran = false;
     const runner = startRunner(db, { post_order: async () => void (ran = true) }, { pollMs: 10 });
     await new Promise((r) => setTimeout(r, 100));

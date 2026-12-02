@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Db } from '../db/index.js';
+import { tx, type Db } from '../db/index.js';
 import { enqueue } from '../jobs/queue.js';
 
 export class UploadRejected extends Error {
@@ -99,8 +99,14 @@ export function storeDocument(db: Db, dataDir: string, input: StoreInput): { doc
   const sha = createHash('sha256').update(input.bytes).digest('hex');
   const filename = safeFilename(input.filename);
 
+  // The same email delivered twice is always a duplicate. The same file arriving again later is not:
+  // customers re-send identical standing orders, so only a copy within a few days counts as a repeat
+  // (and the duplicate-PO check still catches a real repeat after that).
+  const since = new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString();
   const original =
-    (db.prepare("SELECT * FROM documents WHERE sha256 = ? AND status != 'duplicate' ORDER BY id LIMIT 1").get(sha) as DocumentRow | undefined) ??
+    (db
+      .prepare("SELECT * FROM documents WHERE sha256 = ? AND status NOT IN ('duplicate', 'failed') AND created_at > ? ORDER BY id LIMIT 1")
+      .get(sha, since) as DocumentRow | undefined) ??
     (input.messageId
       ? (db
           .prepare("SELECT * FROM documents WHERE message_id = ? AND filename = ? AND status != 'duplicate' ORDER BY id LIMIT 1")
@@ -137,6 +143,32 @@ export function storeDocument(db: Db, dataDir: string, input: StoreInput): { doc
     throw e;
   }
   return { document: getDocument(db, id)!, duplicate: false };
+}
+
+export const DUPLICATE_WINDOW_MS = 3 * 86_400_000;
+
+/**
+ * Keeps an email we cannot use (no readable attachment or text) as a failed document, so a person sees
+ * it on the Orders page with the reason instead of it being retried silently forever.
+ */
+export function storeRejectedEmail(db: Db, dataDir: string, raw: Uint8Array, reason: string): DocumentRow {
+  const text = Buffer.from(raw.subarray(0, 64_000)).toString('latin1');
+  const header = (name: string) => text.match(new RegExp(`^${name}:\\s*(.+)$`, 'mi'))?.[1]?.trim().slice(0, 300) ?? null;
+  const from = header('From');
+  const sender = from?.match(/<([^>]+)>/)?.[1] ?? from;
+  return tx(db, () => {
+    const r = db
+      .prepare(
+        `INSERT INTO documents (source, message_id, sender, subject, sha256, filename, mime, size, path, status, error)
+         VALUES ('imap', ?, ?, ?, ?, 'email.eml', 'message/rfc822', ?, '', 'failed', ?)`,
+      )
+      .run(header('Message-ID'), sender?.toLowerCase() ?? null, header('Subject'), createHash('sha256').update(raw).digest('hex'), raw.length, reason);
+    const id = Number(r.lastInsertRowid);
+    mkdirSync(join(dataDir, 'docs'), { recursive: true });
+    writeFileSync(join(dataDir, `docs/${id}.eml`), raw);
+    db.prepare('UPDATE documents SET path = ? WHERE id = ?').run(`docs/${id}.eml`, id);
+    return getDocument(db, id)!;
+  });
 }
 
 export function getDocument(db: Db, id: number): DocumentRow | null {

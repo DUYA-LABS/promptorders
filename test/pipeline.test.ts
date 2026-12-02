@@ -211,3 +211,32 @@ describe('AI outages during matching', () => {
     expect(getLines(db, id!)[0]!.flags.map((f) => f.code)).toEqual(['unknown_product']);
   });
 });
+
+describe('documents with several orders', () => {
+  it('saves nothing if the AI fails part-way, then saves every order on retry', async () => {
+    const two = { isOrder: true, orders: [
+      { poNumber: 'A1', shipDate: '2026-12-05', lines: [{ rawText: 'HLF-1001', sku: 'HLF-1001', quantity: 1 }] },
+      { poNumber: 'B2', shipDate: '2026-12-05', lines: [{ rawText: 'towels 600ft', quantity: 2 }] },
+    ] };
+    const id = doc();
+    const flaky = scriptedAi({ extract: two, choose: () => { throw new AiUnavailableError('429'); } });
+    await expect(processDocument({ db, dataDir: dir, ai: flaky.ai, today }, id)).rejects.toBeInstanceOf(AiUnavailableError);
+    expect((db.prepare('select count(*) n from orders').get() as { n: number }).n).toBe(0);
+    const ok = scriptedAi({ extract: two, choose: () => ({ sku: 'HLF-2001' }) });
+    const ids = await processDocument({ db, dataDir: dir, ai: ok.ai, today }, id);
+    expect(ids.map((i) => getOrder(db, i)!.po_number)).toEqual(['A1', 'B2']);
+    expect((db.prepare('select status from documents where id=?').get(id) as { status: string }).status).toBe('done');
+  });
+
+  it('finishes a run that was cut off after saving (flags worked out, document done)', async () => {
+    const id = doc();
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'mystery', quantity: 1 }]) });
+    await processDocument({ db, dataDir: dir, ai, today }, id);
+    db.prepare("update orders set flags='[]'").run();
+    db.prepare("update order_lines set flags='[]'").run();
+    db.prepare("update documents set status='queued' where id=?").run(id);
+    const [oid] = await processDocument({ db, dataDir: dir, ai, today }, id);
+    expect(getLines(db, oid!)[0]!.flags.map((f) => f.code)).toEqual(['unknown_product']);
+    expect((db.prepare('select status from documents where id=?').get(id) as { status: string }).status).toBe('done');
+  });
+});
