@@ -48,7 +48,7 @@ async function preparePdf(bytes: Uint8Array): Promise<Prepared> {
     // No usable text layer: a scan or a fax. Render pages so a vision model can read them.
     const images: AiImage[] = [];
     for (let p = 1; p <= Math.min(totalPages, MAX_PAGES); p++) {
-      const png = await renderPageAsImage(pdf, p, { canvasImport, scale: 2 });
+      const png = await renderPageAsImage(pdf, p, { canvasImport, scale: await safeScale(pdf, p, 2) });
       images.push(await normaliseImage(png));
     }
     return { kind: 'pdf_scan', text: '', images };
@@ -108,4 +108,17 @@ function cellText(v: ExcelJS.CellValue): string {
     return '';
   }
   return String(v).replace(/[\t\r\n]+/g, ' ');
+}
+
+/** Most pixels we will draw for one page (about 2000 x 2000). */
+export const PAGE_PIXEL_BUDGET = 4_000_000;
+
+/**
+ * Zoom for rendering a PDF page, lowered so the image stays within the pixel budget. A PDF can declare
+ * an enormous page size; drawing it at a fixed zoom would try to allocate gigabytes.
+ */
+export async function safeScale(pdf: { getPage(n: number): Promise<{ getViewport(o: { scale: number }): { width: number; height: number } }> }, pageNo: number, wanted: number): Promise<number> {
+  const { width, height } = (await pdf.getPage(pageNo)).getViewport({ scale: 1 });
+  const area = Math.max(1, width * height);
+  return Math.min(wanted, Math.sqrt(PAGE_PIXEL_BUDGET / area));
 }
