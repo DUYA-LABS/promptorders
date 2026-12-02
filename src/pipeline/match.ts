@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
-import type { AiClient } from '../ai/index.js';
+import { AiOutputError, type AiClient } from '../ai/index.js';
 import { searchCatalogue, type CatalogueItem } from '../catalogue/repo.js';
 
 export type MatchSource = 'sku' | 'alias' | 'ai';
@@ -48,6 +48,7 @@ const ChoiceSchema = z.object({
 const CHOOSE_SYSTEM = `You match one line of a customer's purchase order to a supplier's catalogue.
 You get the order line and a short list of catalogue items. Choose the single item the customer clearly means.
 Pay close attention to size, colour, pack size, flavour and material: if the line says "large" and only "medium" is listed, that is NOT a match.
+Units and pack quantities are checked separately: "cases", "cs" and "case" are the same thing, and a line ordered in a different unit can still be the right product.
 If no item clearly matches, or two items are equally likely, answer null. A wrong match is much worse than null.`;
 
 export async function matchLine(db: Db, ai: AiClient | null, customerId: number | null, line: LineToMatch): Promise<MatchResult> {
@@ -81,8 +82,11 @@ export async function matchLine(db: Db, ai: AiClient | null, customerId: number 
     // The AI may only choose from the list we gave it. Anything else is treated as "no match".
     const picked = choice.sku ? shortlist.find((i) => normaliseCode(i.sku) === normaliseCode(choice.sku!)) : undefined;
     return picked ? { sku: picked.sku, source: 'ai', candidates } : { sku: null, source: null, candidates };
-  } catch {
-    return { sku: null, source: null, candidates };
+  } catch (e) {
+    // An unusable answer means "no match": a person picks the product. An outage is different:
+    // it is passed up so the whole document is retried later instead of creating needless review work.
+    if (e instanceof AiOutputError) return { sku: null, source: null, candidates };
+    throw e;
   }
 }
 

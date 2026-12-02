@@ -34,6 +34,7 @@ export function createAiClient(cfg: AiConfig, deps: Deps = {}): AiClient {
 
   async function post(url: string, headers: Record<string, string>, payload: unknown): Promise<unknown> {
     const delays = [1000, 4000];
+    const rateLimitDelays = [3000, 8000, 20000, 40000];
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
@@ -57,7 +58,13 @@ export function createAiClient(cfg: AiConfig, deps: Deps = {}): AiClient {
         jsonModeSupported = false;
         throw new RetryWithoutJsonMode();
       }
-      if ((res.status === 429 || res.status >= 500) && attempt < delays.length) {
+      if (res.status === 429 && attempt < rateLimitDelays.length) {
+        // Rate limited: wait as long as the provider asks (capped), else back off progressively.
+        const retryAfter = Number(res.headers.get('retry-after'));
+        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 60_000) : rateLimitDelays[attempt]!);
+        continue;
+      }
+      if (res.status >= 500 && attempt < delays.length) {
         await sleep(delays[attempt]!);
         continue;
       }

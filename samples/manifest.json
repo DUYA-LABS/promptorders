@@ -1,0 +1,496 @@
+{
+  "today": "2026-12-02",
+  "orders": [
+    {
+      "id": "01-clean-pdf",
+      "file": "orders/01-clean-pdf.eml",
+      "title": "Clean PDF purchase order with supplier SKUs",
+      "expected": {
+        "isOrder": true,
+        "customer": "Bistro 21",
+        "lines": [
+          {
+            "sku": "HLF-1005",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1012",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1021",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1054",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1076",
+            "qty": 3
+          }
+        ],
+        "flags": [],
+        "poNumber": "4471",
+        "shipDate": "2026-12-09"
+      }
+    },
+    {
+      "id": "02-customer-codes",
+      "file": "orders/02-customer-codes.eml",
+      "title": "PDF using the customer's own item codes",
+      "expected": {
+        "isOrder": true,
+        "customer": "Harbor Grill",
+        "lines": [
+          {
+            "sku": "HLF-1028",
+            "qty": 10
+          },
+          {
+            "sku": "HLF-1085",
+            "qty": 8
+          },
+          {
+            "sku": "HLF-1067",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1105",
+            "qty": 2
+          }
+        ],
+        "flags": [
+          "ai_match"
+        ],
+        "poNumber": "HG-2207",
+        "shipDate": "2026-12-04"
+      }
+    },
+    {
+      "id": "03-long-two-pages",
+      "file": "orders/03-long-two-pages.eml",
+      "title": "Two-page school district PO with 18 lines",
+      "expected": {
+        "isOrder": true,
+        "customer": "Pine Ridge School Cafeteria",
+        "lines": [
+          {
+            "sku": "HLF-1134",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1135",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1129",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1142",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1140",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1138",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1105",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1106",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1125",
+            "qty": 10
+          },
+          {
+            "sku": "HLF-1154",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1044",
+            "qty": 1
+          },
+          {
+            "sku": "HLF-1046",
+            "qty": 1
+          },
+          {
+            "sku": "HLF-1051",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1066",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1004",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1144",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1133",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1127",
+            "qty": 2
+          }
+        ],
+        "flags": [],
+        "poNumber": "PR-88123",
+        "shipDate": "2026-12-07"
+      }
+    },
+    {
+      "id": "04-price-mismatch",
+      "file": "orders/04-price-mismatch.eml",
+      "title": "PDF with an outdated price on one line",
+      "expected": {
+        "isOrder": true,
+        "customer": "Golden Wok",
+        "lines": [
+          {
+            "sku": "HLF-1093",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1111",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1036",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1033",
+            "qty": 5
+          }
+        ],
+        "flags": [
+          "price_mismatch"
+        ],
+        "poNumber": "GW-55",
+        "shipDate": "2026-12-03"
+      }
+    },
+    {
+      "id": "05-duplicate-po",
+      "file": "orders/05-duplicate-po.eml",
+      "title": "The same PO number sent a second time",
+      "expected": {
+        "isOrder": true,
+        "customer": "Bistro 21",
+        "lines": [
+          {
+            "sku": "HLF-1005",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1012",
+            "qty": 4
+          }
+        ],
+        "flags": [
+          "duplicate_po"
+        ],
+        "poNumber": "4471"
+      }
+    },
+    {
+      "id": "06-unit-mismatch",
+      "file": "orders/06-unit-mismatch.eml",
+      "title": "Gloves ordered in cases although sold per box",
+      "expected": {
+        "isOrder": true,
+        "customer": "Taqueria El Sol",
+        "lines": [
+          {
+            "sku": "HLF-1003",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1137",
+            "qty": 5
+          },
+          {
+            "sku": "HLF-1150",
+            "qty": 2
+          }
+        ],
+        "flags": [
+          "unit_mismatch"
+        ],
+        "poNumber": "TS-301",
+        "shipDate": "2026-12-05"
+      }
+    },
+    {
+      "id": "07-scanned-pdf",
+      "file": "orders/07-scanned-pdf.eml",
+      "title": "Scanned PDF (picture only, slightly crooked)",
+      "expected": {
+        "isOrder": true,
+        "customer": "Northside Pizza Co",
+        "lines": [
+          {
+            "sku": "HLF-1128",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1101",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1071",
+            "qty": 1
+          },
+          {
+            "sku": "HLF-1130",
+            "qty": 2
+          }
+        ],
+        "flags": [],
+        "poNumber": "NP-1902",
+        "shipDate": "2026-12-04"
+      }
+    },
+    {
+      "id": "08-fax-descriptions",
+      "file": "orders/08-fax-descriptions.eml",
+      "title": "Fax with descriptions only, no item numbers",
+      "expected": {
+        "isOrder": true,
+        "customer": "Smokehouse 54",
+        "lines": [
+          {
+            "sku": "HLF-1143",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1134",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1138",
+            "qty": 6
+          },
+          {
+            "sku": "HLF-1084",
+            "qty": 2
+          }
+        ],
+        "flags": [
+          "ai_match"
+        ],
+        "poNumber": "SH54-77",
+        "shipDate": "2026-12-04"
+      }
+    },
+    {
+      "id": "09-handwritten-photo",
+      "file": "orders/09-handwritten-photo.eml",
+      "title": "Phone photo of a handwritten list",
+      "expected": {
+        "isOrder": true,
+        "customer": "Sunrise Bakery",
+        "lines": [
+          {
+            "sku": "HLF-1089",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1090",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1123",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1121",
+            "qty": 1
+          },
+          {
+            "sku": "HLF-1063",
+            "qty": 2
+          }
+        ],
+        "flags": [
+          "ai_match",
+          "missing_ship_date"
+        ]
+      }
+    },
+    {
+      "id": "10-informal-email",
+      "file": "orders/10-informal-email.eml",
+      "title": "Informal email with no item numbers",
+      "expected": {
+        "isOrder": true,
+        "customer": "Maple Street Diner",
+        "lines": [
+          {
+            "sku": "HLF-1013",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1021",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1005",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1058",
+            "qty": 1
+          }
+        ],
+        "flags": [
+          "ai_match"
+        ],
+        "shipDate": "2026-12-11"
+      }
+    },
+    {
+      "id": "11-vague-email",
+      "file": "orders/11-vague-email.eml",
+      "title": "\"Same as last week, plus gloves\" (must be flagged, not guessed)",
+      "expected": {
+        "isOrder": true,
+        "customer": "Riverside Cafe",
+        "lines": [
+          {
+            "sku": null,
+            "qty": 1
+          },
+          {
+            "sku": null,
+            "qty": 2
+          }
+        ],
+        "flags": [
+          "unknown_product"
+        ]
+      }
+    },
+    {
+      "id": "12-unknown-sender",
+      "file": "orders/12-unknown-sender.eml",
+      "title": "Order from a sender who is not a customer yet",
+      "expected": {
+        "isOrder": true,
+        "customer": null,
+        "lines": [
+          {
+            "sku": "HLF-1016",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1023",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1024",
+            "qty": 1
+          }
+        ],
+        "flags": [
+          "unknown_customer"
+        ]
+      }
+    },
+    {
+      "id": "13-excel",
+      "file": "orders/13-excel.eml",
+      "title": "Excel order form",
+      "expected": {
+        "isOrder": true,
+        "customer": "Lakeside Country Club",
+        "lines": [
+          {
+            "sku": "HLF-1052",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1087",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1126",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1149",
+            "qty": 2
+          },
+          {
+            "sku": "HLF-1112",
+            "qty": 5
+          }
+        ],
+        "flags": [],
+        "poNumber": "LCC-6610",
+        "shipDate": "2026-12-10"
+      }
+    },
+    {
+      "id": "14-csv",
+      "file": "orders/14-csv.eml",
+      "title": "CSV attachment exported from the customer system",
+      "expected": {
+        "isOrder": true,
+        "customer": "Campus Eats",
+        "lines": [
+          {
+            "sku": "HLF-1050",
+            "qty": 4
+          },
+          {
+            "sku": "HLF-1039",
+            "qty": 3
+          },
+          {
+            "sku": "HLF-1152",
+            "qty": 20
+          },
+          {
+            "sku": "HLF-1153",
+            "qty": 10
+          },
+          {
+            "sku": "HLF-1139",
+            "qty": 3
+          }
+        ],
+        "flags": [
+          "missing_ship_date"
+        ],
+        "poNumber": "CE-2026-118"
+      }
+    },
+    {
+      "id": "15-not-an-order",
+      "file": "orders/15-not-an-order.eml",
+      "title": "Newsletter (must not become an order)",
+      "expected": {
+        "isOrder": false,
+        "customer": null,
+        "lines": [],
+        "flags": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+From: Campus Eats Orders <orders@campuseats.test>
+To: Harbor Lane Foodservice Supply <orders@harborlane.test>
+Subject: Order CE-2026-118
+Date: Wed, 02 Dec 2026 08:14:00 -0500
+Message-ID: <order.ce.2026.118.315394003@campuseats.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="----=_PromptOrdersSample"
+
+------=_PromptOrdersSample
+Content-Type: text/plain; charset=utf-8
+
+Automated order from Campus Eats.
+------=_PromptOrdersSample
+Content-Type: text/csv; name="CE-2026-118.csv"
+Content-Disposition: attachment; filename="CE-2026-118.csv"
+Content-Transfer-Encoding: base64
+
+cG8sc2t1LGRlc2NyaXB0aW9uLHF0eQ0KQ0UtMjAyNi0xMTgsSExGLTEwNTAsV3JhcHBlZCBjdXRs
+ZXJ5IGtpdCw0DQpDRS0yMDI2LTExOCxITEYtMTAzOSxQYXBlciBzb3VwIGN1cCAxNiBveiB3aXRo
+IGxpZCwzDQpDRS0yMDI2LTExOCxITEYtMTE1MixCb3R0bGVkIHdhdGVyLDIwDQpDRS0yMDI2LTEx
+OCxITEYtMTE1MyxDb2xhIGNhbnMsMTANCkNFLTIwMjYtMTE4LEhMRi0xMTM5LFN3ZWV0IHBvdGF0
+byBmcmllcywzDQo=
+------=_PromptOrdersSample--

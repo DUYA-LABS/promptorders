@@ -1,0 +1,155 @@
+sku,name,description,unit,price
+HLF-1001,Nitrile gloves Small,"Powder-free, blue, 4 mil, size S, 100/box",bx,8.99
+HLF-1002,Vinyl gloves Small,"Powder-free, clear, size S, 100/box",bx,5.49
+HLF-1003,Nitrile gloves Medium,"Powder-free, blue, 4 mil, size M, 100/box",bx,8.99
+HLF-1004,Vinyl gloves Medium,"Powder-free, clear, size M, 100/box",bx,5.49
+HLF-1005,Nitrile gloves Large,"Powder-free, blue, 4 mil, size L, 100/box",bx,8.99
+HLF-1006,Vinyl gloves Large,"Powder-free, clear, size L, 100/box",bx,5.49
+HLF-1007,Nitrile gloves X-Large,"Powder-free, blue, 4 mil, size XL, 100/box",bx,8.99
+HLF-1008,Vinyl gloves X-Large,"Powder-free, clear, size XL, 100/box",bx,5.49
+HLF-1009,Poly food-service gloves,"Disposable, one size, 500/box",bx,6.25
+HLF-1010,Hot paper cup 8 oz,"White, single wall, 8 oz, 1000/case",cs,50.00
+HLF-1011,Hot paper cup 10 oz,"White, single wall, 10 oz, 1000/case",cs,53.00
+HLF-1012,Hot paper cup 12 oz,"White, single wall, 12 oz, 1000/case",cs,56.00
+HLF-1013,Hot paper cup 16 oz,"White, single wall, 16 oz, 1000/case",cs,62.00
+HLF-1014,Hot paper cup 20 oz,"White, single wall, 20 oz, 1000/case",cs,68.00
+HLF-1015,Cold PET cup 12 oz,"Clear plastic, 12 oz, 1000/case",cs,59.40
+HLF-1016,Cold PET cup 16 oz,"Clear plastic, 16 oz, 1000/case",cs,64.20
+HLF-1017,Cold PET cup 20 oz,"Clear plastic, 20 oz, 1000/case",cs,69.00
+HLF-1018,Cold PET cup 24 oz,"Clear plastic, 24 oz, 1000/case",cs,73.80
+HLF-1019,Cold PET cup 32 oz,"Clear plastic, 32 oz, 1000/case",cs,83.40
+HLF-1020,Hot cup lid 8 oz,"White sip lid, fits 8 oz hot cup, 1000/case",cs,24.50
+HLF-1021,Hot cup lid 12-20 oz,"White sip lid, fits 12-20 oz hot cups, 1000/case",cs,27.75
+HLF-1022,Cold cup flat lid 12-24 oz,"Clear flat lid with straw slot, 1000/case",cs,21.00
+HLF-1023,Cold cup dome lid 12-24 oz,"Clear dome lid with hole, 1000/case",cs,29.50
+HLF-1024,Paper straws wrapped,"Wrapped, 7.75 in, 3000/case",cs,52.00
+HLF-1025,Plastic straws wrapped,"Wrapped, 7.75 in, black, 2000/case",cs,19.50
+HLF-1026,Foam hinged container 6x6,"White foam clamshell, 6x6 in, 200/case",cs,40.00
+HLF-1027,Foam hinged container 8x8,"White foam clamshell, 8x8 in, 200/case",cs,44.00
+HLF-1028,Foam hinged container 9x9,"White foam clamshell, 9x9 in, 200/case",cs,46.00
+HLF-1029,Kraft takeout box #1,"Folding paper box, 30 oz, 200/case",cs,46.00
+HLF-1030,Kraft takeout box #2,"Folding paper box, 49 oz, 200/case",cs,52.00
+HLF-1031,Kraft takeout box #3,"Folding paper box, 75 oz, 200/case",cs,58.00
+HLF-1032,Kraft takeout box #4,"Folding paper box, 110 oz, 200/case",cs,64.00
+HLF-1033,Kraft takeout box #8,"Folding paper box, 46 oz, 200/case",cs,88.00
+HLF-1034,Deli container 8 oz with lid,"Clear PP round container and lid, 8 oz, 240/case",cs,38.80
+HLF-1035,Deli container 12 oz with lid,"Clear PP round container and lid, 12 oz, 240/case",cs,41.20
+HLF-1036,Deli container 16 oz with lid,"Clear PP round container and lid, 16 oz, 240/case",cs,43.60
+HLF-1037,Deli container 32 oz with lid,"Clear PP round container and lid, 32 oz, 240/case",cs,53.20
+HLF-1038,Paper soup cup 12 oz with lid,"Double-poly paper food cup and vented lid, 12 oz, 250/case",cs,49.40
+HLF-1039,Paper soup cup 16 oz with lid,"Double-poly paper food cup and vented lid, 16 oz, 250/case",cs,52.20
+HLF-1040,Paper soup cup 32 oz with lid,"Double-poly paper food cup and vented lid, 32 oz, 250/case",cs,63.40
+HLF-1041,Aluminum steam pan half size,"Half-size, deep, 100/case",cs,56.00
+HLF-1042,Aluminum steam pan full size,"Full-size, deep, 50/case",cs,61.00
+HLF-1043,Aluminum pan lid half size,"Board lid for half-size pan, 100/case",cs,33.00
+HLF-1044,Plastic fork medium weight,"Medium weight polystyrene fork, white, 1000/case",cs,17.00
+HLF-1045,Plastic knife medium weight,"Medium weight polystyrene knife, white, 1000/case",cs,17.00
+HLF-1046,Plastic spoon medium weight,"Medium weight polystyrene spoon, white, 1000/case",cs,17.00
+HLF-1047,Plastic fork heavy weight,"Heavy weight polystyrene fork, white, 1000/case",cs,24.00
+HLF-1048,Plastic knife heavy weight,"Heavy weight polystyrene knife, white, 1000/case",cs,24.00
+HLF-1049,Plastic spoon heavy weight,"Heavy weight polystyrene spoon, white, 1000/case",cs,24.00
+HLF-1050,Wrapped cutlery kit,"Fork, knife, napkin, salt and pepper, 250/case",cs,36.00
+HLF-1051,Beverage napkin,"1-ply, white, 4000/case",cs,23.00
+HLF-1052,Dinner napkin,"2-ply, white, 1/8 fold, 3000/case",cs,48.00
+HLF-1053,Dispenser napkin,"Interfold, kraft, 6000/case",cs,39.00
+HLF-1054,Paper towel roll,"Hardwound roll, 8 in x 600 ft, 12 rolls/case",cs,42.00
+HLF-1055,Multifold paper towels,"White, 250/pack, 16 packs/case",cs,31.00
+HLF-1056,C-fold paper towels,"White, 200/pack, 12 packs/case",cs,33.50
+HLF-1057,Toilet tissue,"2-ply, 500 sheets, 96 rolls/case",cs,54.00
+HLF-1058,Jumbo toilet tissue roll,"2-ply, 9 in jumbo roll, 12 rolls/case",cs,46.00
+HLF-1059,Aluminum foil roll 12 in,"Standard foil, 12 in x 500 ft",rl,21.00
+HLF-1060,Plastic food film 12 in,"PVC cling film with cutter box, 12 in x 2000 ft",rl,17.00
+HLF-1061,Aluminum foil roll 18 in,"Standard foil, 18 in x 500 ft",rl,32.00
+HLF-1062,Plastic food film 18 in,"PVC cling film with cutter box, 18 in x 2000 ft",rl,24.00
+HLF-1063,Parchment sheets,"Half-sheet pan liner, 1000/case",cs,44.00
+HLF-1064,Deli paper sheets,"Dry wax, 12x12 in, 1000/box",bx,9.75
+HLF-1065,Trash liner 33 gal,"Black, 1.2 mil, 100/case",cs,38.00
+HLF-1066,Trash liner 45 gal,"Black, 1.5 mil, 100/case",cs,46.00
+HLF-1067,Trash liner 55 gal,"Black, 1.7 mil, 100/case",cs,52.00
+HLF-1068,Can liner 16 gal clear,"Clear, 0.5 mil, 500/case",cs,29.00
+HLF-1069,Kraft bag #6,"Brown paper grocery bag #6, 500/bundle",pk,24.00
+HLF-1070,Kraft bag #8,"Brown paper grocery bag #8, 500/bundle",pk,26.00
+HLF-1071,Kraft bag #12,"Brown paper grocery bag #12, 500/bundle",pk,30.00
+HLF-1072,Kraft bag #20,"Brown paper grocery bag #20, 500/bundle",pk,38.00
+HLF-1073,T-shirt bag 1/6 size,"White plastic, 1000/case",cs,22.00
+HLF-1074,Pot and pan detergent,"Manual dish soap, 1 gallon",gal,14.50
+HLF-1075,Heavy-duty degreaser,"Kitchen degreaser concentrate, 1 gallon",gal,18.75
+HLF-1076,Quat sanitizer,"Food-contact sanitizer concentrate, 1 gallon",gal,21.00
+HLF-1077,Bleach,"Germicidal bleach 8.25%, 1 gallon",gal,6.50
+HLF-1078,Glass cleaner,"Ready to use, 1 quart spray, 12/case",cs,34.00
+HLF-1079,Floor cleaner neutral,"Concentrate, 1 gallon",gal,15.00
+HLF-1080,Scrub sponges,"Heavy-duty, green and yellow, 20/pack",pk,12.50
+HLF-1081,Scouring pads,"Green, 6x9 in, 20/box",bx,11.00
+HLF-1082,Stainless steel scrubbers,"50 g, 12/pack",pk,9.00
+HLF-1083,Mop head cotton,"Loop end, large, 12/case",cs,48.00
+HLF-1084,Bar towels,"Ribbed cotton, white, dozen",dz,13.50
+HLF-1085,Fryer oil,"Soybean frying oil, 35 lb jug",ea,38.50
+HLF-1086,Canola oil,"Pure canola oil, 1 gallon",gal,15.25
+HLF-1087,Extra virgin olive oil,1 gallon tin,gal,42.00
+HLF-1088,All-purpose flour,"Unbleached, 50 lb bag",bg,24.00
+HLF-1089,Bread flour,"High gluten, 50 lb bag",bg,27.00
+HLF-1090,Granulated sugar,"Cane sugar, 50 lb bag",bg,39.00
+HLF-1091,Brown sugar,"Light brown, 25 lb bag",bg,28.00
+HLF-1092,Long grain white rice,25 lb bag,bg,19.50
+HLF-1093,Jasmine rice,25 lb bag,bg,31.00
+HLF-1094,Kosher salt,"Coarse, 3 lb box, 12/case",cs,36.00
+HLF-1095,Iodized salt,"26 oz canister, 24/case",cs,22.00
+HLF-1096,Black pepper ground,"Restaurant grind, 5 lb",ea,34.00
+HLF-1097,Garlic powder,6 lb,ea,29.00
+HLF-1098,Paprika,5 lb,ea,27.50
+HLF-1099,Crushed red pepper,4 lb,ea,18.00
+HLF-1100,Whole peeled tomatoes,"#10 can, 6/case",cs,33.00
+HLF-1101,Crushed tomatoes,"#10 can, 6/case",cs,31.50
+HLF-1102,Tomato paste,"#10 can, 6/case",cs,37.00
+HLF-1103,Black beans,"#10 can, 6/case",cs,29.00
+HLF-1104,Chickpeas,"#10 can, 6/case",cs,30.00
+HLF-1105,Ketchup packets,"9 g packets, 1000/case",cs,24.00
+HLF-1106,Mustard packets,"5.5 g packets, 500/case",cs,15.00
+HLF-1107,Mayonnaise packets,"12 g packets, 500/case",cs,27.00
+HLF-1108,Mayonnaise,"Heavy duty, 1 gallon jar, 4/case",cs,52.00
+HLF-1109,Ketchup bulk,"#10 can, 6/case",cs,34.00
+HLF-1110,Hot sauce,1 gallon,gal,21.00
+HLF-1111,Soy sauce,1 gallon,gal,16.50
+HLF-1112,Coffee whole bean house blend,"Medium roast, 5 lb bag",bg,47.00
+HLF-1113,Coffee ground decaf,5 lb bag,bg,49.00
+HLF-1114,Black tea bags,"Individually wrapped, 100/box",bx,8.50
+HLF-1115,Green tea bags,"Individually wrapped, 100/box",bx,9.50
+HLF-1116,Creamer cups,"Half and half, 3/8 oz, 400/case",cs,21.50
+HLF-1117,Sugar packets,"2.8 g, 2000/case",cs,19.00
+HLF-1118,Sweetener packets pink,1000/case,cs,16.00
+HLF-1119,Honey,5 lb jug,ea,23.00
+HLF-1120,Maple-flavored syrup,1 gallon,gal,17.00
+HLF-1121,Butter solid salted,36 x 1 lb,cs,148.00
+HLF-1122,Butter cups,"Whipped, 5 g cups, 600/case",cs,41.00
+HLF-1123,Large eggs,"Grade A, 15 dozen/case",cs,49.00
+HLF-1124,Liquid whole eggs,"2 lb carton, 6/case",cs,38.00
+HLF-1125,Whole milk,"1 gallon, 4/case",cs,21.50
+HLF-1126,Heavy cream,"1/2 gallon, 6/case",cs,47.00
+HLF-1127,Cheddar cheese shredded,"Mild, 5 lb bag, 4/case",cs,79.00
+HLF-1128,Mozzarella shredded,"Low moisture, 5 lb bag, 4/case",cs,74.00
+HLF-1129,American cheese sliced,"160 slices, 5 lb, 4/case",cs,68.00
+HLF-1130,Parmesan grated,5 lb bag,ea,39.00
+HLF-1131,Penne pasta,20 lb case,cs,24.00
+HLF-1132,Spaghetti,20 lb case,cs,23.00
+HLF-1133,Elbow macaroni,20 lb case,cs,22.00
+HLF-1134,Hamburger buns,"4 in, 8 dozen/case",cs,29.00
+HLF-1135,Hot dog buns,"6 in, 8 dozen/case",cs,27.00
+HLF-1136,Flour tortillas 10 in,12 dozen/case,cs,26.00
+HLF-1137,Corn tortillas 6 in,30 dozen/case,cs,21.00
+HLF-1138,French fries straight cut,"3/8 in, 6 x 5 lb/case",cs,41.00
+HLF-1139,Sweet potato fries,6 x 2.5 lb/case,cs,52.00
+HLF-1140,Chicken breast boneless,"Individually frozen, 4 x 10 lb/case",cs,118.00
+HLF-1141,Chicken wings,"Jumbo, frozen, 4 x 10 lb/case",cs,132.00
+HLF-1142,Ground beef 80/20,"10 lb chub, 4/case",cs,162.00
+HLF-1143,Bacon sliced,"14-18 count, 15 lb case",cs,89.00
+HLF-1144,Romaine hearts,48 count case,cs,44.00
+HLF-1145,Iceberg lettuce,24 count case,cs,36.00
+HLF-1146,Yellow onions,"Jumbo, 50 lb bag",bg,29.00
+HLF-1147,Russet potatoes,"70 count, 50 lb case",cs,34.00
+HLF-1148,Roma tomatoes,25 lb case,cs,31.00
+HLF-1149,Lemons,115 count case,cs,46.00
+HLF-1150,Limes,175 count case,cs,39.00
+HLF-1151,Avocados,"Hass, 48 count case",cs,62.00
+HLF-1152,Bottled water,"16.9 oz, 24/case",cs,6.50
+HLF-1153,Cola cans,"12 oz, 24/case",cs,14.00
+HLF-1154,Orange juice,"1/2 gallon, 6/case",cs,28.00

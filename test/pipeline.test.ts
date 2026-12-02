@@ -195,3 +195,19 @@ describe('learning from people', () => {
     expect(approveOrder(db, { id: 1, role: 'owner' }, id!, { reason: 'customer confirmed by phone' }).status).toBe('approved');
   });
 });
+
+describe('AI outages during matching', () => {
+  it('retries the document instead of turning an outage into "unknown product"', async () => {
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'gloves large nitrile', quantity: 3 }]), choose: () => { throw new AiUnavailableError('429'); } });
+    const id = doc();
+    await expect(processDocument({ db, dataDir: dir, ai, today }, id)).rejects.toBeInstanceOf(AiUnavailableError);
+    expect((db.prepare('select count(*) n from orders').get() as { n: number }).n).toBe(0);
+    expect((db.prepare('select status from documents where id=?').get(id) as { status: string }).status).toBe('queued');
+  });
+
+  it('still treats an unusable chooser answer as "no match"', async () => {
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'gloves large nitrile', quantity: 3 }]), choose: () => { throw new AiOutputError('bad'); } });
+    const [id] = await processDocument({ db, dataDir: dir, ai, today }, doc());
+    expect(getLines(db, id!)[0]!.flags.map((f) => f.code)).toEqual(['unknown_product']);
+  });
+});

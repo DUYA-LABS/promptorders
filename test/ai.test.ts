@@ -116,3 +116,19 @@ describe('AI client with transforming schemas', () => {
     expect(await ai.json({ system: 's', text: 't', schema: s, schemaName: 'S' })).toEqual({ name: 'x' });
   });
 });
+
+describe('rate limits', () => {
+  it('waits as long as Retry-After asks', async () => {
+    const waits: number[] = [];
+    const calls: number[] = [];
+    const fn = (async () => {
+      calls.push(1);
+      return calls.length === 1
+        ? new Response('slow down', { status: 429, headers: { 'retry-after': '7' } })
+        : new Response(JSON.stringify({ choices: [{ message: { content: '{"answer": 1}' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const ai = createAiClient(openaiCfg, { fetch: fn, sleep: async (ms) => void waits.push(ms) });
+    expect(await ai.json(ask)).toEqual({ answer: 1 });
+    expect(waits).toEqual([7000]);
+  });
+});

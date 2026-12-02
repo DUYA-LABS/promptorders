@@ -8,3 +8,5 @@ data/
 *.db-shm
 coverage/
 .playwright/
+bench-results/
+data-*/
