@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import type { AppEnv } from '../app.js';
 import { tx } from '../db/index.js';
@@ -68,12 +69,12 @@ authRoutes.post('/login', async (c) => {
     throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
   }
 
+  // Count this attempt before the (slow) password check, in the same synchronous step as the limit check
+  // above, so many simultaneous guesses cannot all slip under the limit. It is removed again on success.
+  const attemptId = Number(db.prepare('INSERT INTO login_attempts (email, ip, device) VALUES (?, ?, ?)').run(input.email, ip, deviceHash).lastInsertRowid);
   const ok = await verifyPassword(input.password, user?.password_hash ?? (await getDummyHash()));
-  if (!user || !ok || user.disabled_at) {
-    db.prepare('INSERT INTO login_attempts (email, ip, device) VALUES (?, ?, ?)').run(input.email, ip, deviceHash);
-    throw new HttpError(401, 'Email or password is incorrect');
-  }
-  db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(input.email, ip);
+  if (!user || !ok || user.disabled_at) throw new HttpError(401, 'Email or password is incorrect');
+  db.prepare('DELETE FROM login_attempts WHERE id = ? OR (email = ? AND ip = ?)').run(attemptId, input.email, ip);
   audit(db, user.id, 'user.login', 'user', user.id);
   startSession(c, user.id);
   if (!knownDevice) rememberDevice(c, user.id);
@@ -159,10 +160,7 @@ function startSession(c: Context<AppEnv>, userId: number): void {
  * ceiling still applies then. */
 function clientIp(c: Context<AppEnv>): string {
   try {
-    const address = getConnInfo(c).remote.address ?? 'unknown';
-    // One IPv6 user controls a whole /64, so count it as one address.
-    if (address.includes(':') && !address.startsWith('::ffff:')) return address.split(':').slice(0, 4).join(':') + '::/64';
-    return address;
+    return addressBucket(getConnInfo(c).remote.address ?? 'unknown');
   } catch {
     return 'unknown';
   }
@@ -185,4 +183,19 @@ function rememberDevice(c: Context<AppEnv>, userId: number): void {
     maxAge: 365 * 86_400,
     secure: c.var.deps.config.publicUrl?.startsWith('https:') ?? false,
   });
+}
+
+/**
+ * The address sign-in attempts are counted against. One IPv6 user controls a whole /64 network, so IPv6
+ * is bucketed by its first 64 bits, after expanding shortened forms ("2001:db8::1") to all 8 groups.
+ */
+export function addressBucket(address: string): string {
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1]!;
+  if (!isIP(address) || isIP(address) === 4) return address;
+  const [head, tail = ''] = address.split('%')[0]!.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = address.includes('::') ? (tail ? tail.split(':') : []) : [];
+  const groups = address.includes('::') ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
 }

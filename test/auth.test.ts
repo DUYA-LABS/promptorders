@@ -139,3 +139,22 @@ describe('stolen remembered browser', () => {
     expect((await login('correct horse battery', device)).status).toBe(429);
   });
 });
+describe('address buckets for sign-in limits', () => {
+  it('puts every address of one IPv6 /64 in one bucket, however it is written', async () => {
+    const { addressBucket } = await import('../src/auth/routes.js');
+    expect(addressBucket('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressBucket('2001:0db8:0000:0000:ffff:1:2:3')).toBe('2001:db8:0:0::/64');
+    expect(addressBucket('2001:db8:0:0:1::')).toBe('2001:db8:0:0::/64');
+    expect(addressBucket('::ffff:203.0.113.5')).toBe('203.0.113.5');
+    expect(addressBucket('203.0.113.5')).toBe('203.0.113.5');
+  });
+
+  it('counts simultaneous wrong guesses before any password check finishes', async () => {
+    const t = await withOwner(testApp());
+    t.setCookie('');
+    const guesses = Array.from({ length: 15 }, () => t.app.request('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.com', password: 'wrong guess here' }) }));
+    const statuses = (await Promise.all(guesses)).map((r) => r.status);
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(10);
+    expect(statuses).toContain(429);
+  });
+});
