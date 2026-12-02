@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb } from '../src/db/index.js';
@@ -19,7 +19,7 @@ describe('openDb', () => {
     openDb(file).close();
     const db = openDb(file);
     const n = db.prepare('select count(*) as n from schema_migrations').get() as { n: number };
-    expect(n.n).toBe(1);
+    expect(n.n).toBe(readdirSync('src/db/migrations').filter((f) => f.endsWith('.sql')).length);
     db.close();
   });
 
