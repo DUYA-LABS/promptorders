@@ -8,7 +8,7 @@ should do.
 - **Accounts**: passwords hashed with scrypt; sessions are random tokens stored hashed, in HttpOnly,
   SameSite=Lax cookies (Secure when `PUBLIC_URL` is https). After 10 failed sign-ins for an email from one
   network address (an IPv6 /64 counts as one), or 30 from anywhere, sign-in for that email pauses for 15
-  minutes. Behind a reverse proxy all visitors share the proxy address, so the 10-attempt limit applies to
+  minutes, except in a browser that signed in to that account before, so a stranger cannot lock you out. Behind a reverse proxy all visitors share the proxy address, so the 10-attempt limit applies to
   everyone together. Changing your password signs out your other sessions; owners can turn a person's access
   off, change roles and set new passwords, and each change signs that person out.
 - **Roles**: owners change settings, the catalogue, customers and people; reviewers review orders.

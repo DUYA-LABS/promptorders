@@ -93,3 +93,22 @@ describe('changing your password', () => {
     expect((await t.call('POST', '/api/login', { email: 'owner@example.com', password: 'a brand new password' })).status).toBe(200);
   });
 });
+
+describe('lockout protection', () => {
+  it('guessing from many addresses pauses sign-in for strangers, but not for the owner’s own browser', async () => {
+    const t = await withOwner(testApp());
+    const login = (cookie = '') =>
+      t.app.request('/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+        body: JSON.stringify({ email: 'owner@example.com', password: 'correct horse battery' }),
+      });
+    const first = await login();
+    const device = first.headers.getSetCookie().find((c) => c.startsWith('po_device='))!.split(';')[0]!;
+    expect(device).toBeTruthy();
+    const insert = t.db.prepare("insert into login_attempts (email, ip) values ('owner@example.com', ?)");
+    for (let i = 0; i < 30; i++) insert.run(`203.0.113.${i}`);
+    expect((await login()).status).toBe(429);
+    expect((await login(device)).status).toBe(200);
+  });
+});

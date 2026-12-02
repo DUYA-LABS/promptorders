@@ -97,9 +97,17 @@ try {
   await page.getByText(/already received earlier/).waitFor({ timeout: 15000 });
   check('re-uploading a received file is skipped as duplicate', true);
 
-  // CSV export contains the sent order
-  const csv = await page.evaluate(async () => (await fetch('/api/exports/orders.csv')).text());
-  check('CSV export contains the approved orders', csv.includes('PR-88123') && csv.split('\n').length > 18);
+  // "Download new orders" gives the approved orders once, then nothing new
+  const newButton = page.getByRole('button', { name: /Download new orders/ });
+  await newButton.waitFor();
+  check('new-orders button counts approved orders', /\(\d+\)/.test(await newButton.innerText()), await newButton.innerText());
+  const download = page.waitForEvent('download');
+  await newButton.click();
+  const file = await download;
+  const csv = await (await import('node:fs/promises')).readFile(await file.path(), 'utf8');
+  check('downloaded CSV contains the approved orders', csv.includes('PR-88123') && csv.split('\n').length > 18);
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Download new orders' && b.disabled), null, { timeout: 10000 }).catch(() => {});
+  check('after downloading there is nothing new to download', await newButton.isDisabled());
 
   // Settings
   await page.getByRole('link', { name: 'Settings' }).click();

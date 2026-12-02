@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { AppEnv } from '../app.js';
 import { tx } from '../db/index.js';
@@ -54,11 +55,16 @@ authRoutes.post('/login', async (c) => {
   const ip = clientIp(c);
   const fromHere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND ip = ? AND at > ?').get(input.email, ip, since) as { n: number };
   const fromAnywhere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND at > ?').get(input.email, since) as { n: number };
-  if (fromHere.n >= MAX_FAILED || fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS) throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
-
   const user = db.prepare('SELECT id, password_hash, disabled_at FROM users WHERE email = ?').get(input.email) as
     | { id: number; password_hash: string; disabled_at: string | null }
     | undefined;
+  // The shared limit stops guessing spread across many addresses. A browser that signed in to this
+  // account before is exempt from it, so a stranger cannot lock the real person out.
+  const knownDevice = user ? isKnownDevice(db, user.id, getCookie(c, DEVICE_COOKIE)) : false;
+  if (fromHere.n >= MAX_FAILED || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
+    throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
+  }
+
   const ok = await verifyPassword(input.password, user?.password_hash ?? (await getDummyHash()));
   if (!user || !ok || user.disabled_at) {
     db.prepare('INSERT INTO login_attempts (email, ip) VALUES (?, ?)').run(input.email, ip);
@@ -67,6 +73,7 @@ authRoutes.post('/login', async (c) => {
   db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(input.email, ip);
   audit(db, user.id, 'user.login', 'user', user.id);
   startSession(c, user.id);
+  if (!knownDevice) rememberDevice(c, user.id);
   return c.json({ ok: true });
 });
 
@@ -153,4 +160,23 @@ function clientIp(c: Context<AppEnv>): string {
   } catch {
     return 'unknown';
   }
+}
+
+const DEVICE_COOKIE = 'po_device';
+
+function isKnownDevice(db: AppEnv['Variables']['deps']['db'], userId: number, token: string | undefined): boolean {
+  if (!token) return false;
+  return Boolean(db.prepare('SELECT 1 FROM known_devices WHERE token_hash = ? AND user_id = ?').get(hashToken(token), userId));
+}
+
+function rememberDevice(c: Context<AppEnv>, userId: number): void {
+  const token = randomBytes(32).toString('base64url');
+  c.var.deps.db.prepare('INSERT INTO known_devices (token_hash, user_id) VALUES (?, ?)').run(hashToken(token), userId);
+  setCookie(c, DEVICE_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'Lax',
+    path: '/api/login',
+    maxAge: 365 * 86_400,
+    secure: c.var.deps.config.publicUrl?.startsWith('https:') ?? false,
+  });
 }
