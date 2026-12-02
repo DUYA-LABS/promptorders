@@ -295,3 +295,14 @@ describe('catalogue data problems', () => {
     expect(getLines(db, id!)[0]!.flags.map((f) => f.code)).toEqual(['no_price']);
   });
 });
+
+describe('confirming a suggestion', () => {
+  it('picking the product the AI already suggested confirms it', async () => {
+    const { ai } = scriptedAi({ extract: order([{ rawText: 'gloves large nitrile', quantity: 3, unit: 'bx' }]), choose: () => ({ sku: 'HLF-1001' }) });
+    const [id] = await processDocument({ db, dataDir: dir, ai, today }, doc());
+    const line = getLines(db, id!)[0]!;
+    expect(line.flags.map((f) => f.code)).toEqual(['ai_match']);
+    updateLine(db, 1, id!, line.id, { sku: 'HLF-1001' });
+    expect(getLines(db, id!)[0]).toMatchObject({ match_source: 'manual', match_confirmed: 1, flags: [] });
+  });
+});

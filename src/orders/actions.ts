@@ -47,7 +47,8 @@ export function updateLine(db: Db, userId: number, orderId: number, lineId: numb
     let sku = line.sku;
     let source = line.match_source;
     let confirmed = line.match_confirmed;
-    if (patch.sku !== undefined && patch.sku !== line.sku) {
+    // Picking a product counts even when it is the one already suggested: that confirms the suggestion.
+    if (patch.sku !== undefined && (patch.sku !== line.sku || line.match_source !== 'manual')) {
       if (patch.sku !== null && !getItemBySku(db, patch.sku)) throw new ActionRefused(400, `${patch.sku} is not in the catalogue`);
       sku = patch.sku === null ? null : getItemBySku(db, patch.sku)!.sku;
       source = sku ? 'manual' : null;
