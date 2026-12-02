@@ -1,16 +1,20 @@
 // Loads the fictional sample distributor into an empty PromptOrders: catalogue, customers, an owner
 // account and all sample order emails (they are read as soon as the server starts).
-// Usage: npm run demo   then   npm start
-import '../src/quiet-warnings.js';
+// Usage: npm run demo  (or in Docker: node dist/cli.js demo)
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { loadConfig } from '../src/config.js';
-import { openDb } from '../src/db/index.js';
-import { hashPassword } from '../src/auth/passwords.js';
-import { importCatalogueCsv } from '../src/catalogue/repo.js';
-import { importCustomersCsv } from '../src/customers/repo.js';
-import { ingestEmail } from '../src/intake/email.js';
+import { loadConfig } from './config.js';
+import { openDb } from './db/index.js';
+import { hashPassword } from './auth/passwords.js';
+import { importCatalogueCsv } from './catalogue/repo.js';
+import { importCustomersCsv } from './customers/repo.js';
+import { ingestEmail } from './intake/email.js';
+
+if (process.argv[2] !== 'demo') {
+  console.log('Usage: node dist/cli.js demo   Load the fictional sample distributor into an empty install');
+  process.exit(process.argv[2] ? 1 : 0);
+}
 
 try {
   process.loadEnvFile();
@@ -39,4 +43,4 @@ console.log(`Loaded ${cat.inserted} products, ${cus.inserted} customers and ${do
 console.log('\nSign in with:');
 console.log('  email:    demo@example.com');
 console.log(`  password: ${password}   (shown only once)`);
-console.log('\nNow run "npm start" and open http://localhost:' + config.port);
+console.log(`\nStart PromptOrders (npm start, or restart the container) and open http://localhost:${config.port}`);

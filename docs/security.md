@@ -1,0 +1,35 @@
+# Security notes
+
+PromptOrders is meant to run inside a business, reachable by its staff. Things it does, and things you
+should do.
+
+## What it does
+
+- **Accounts**: passwords hashed with scrypt; sessions are random tokens stored hashed, in HttpOnly,
+  SameSite=Lax cookies (Secure when `PUBLIC_URL` is https). 10 failed sign-ins for an email in 15 minutes
+  locks it for 15 minutes. Changing your password signs out your other sessions.
+- **Roles**: owners change settings, the catalogue, customers and people; reviewers review orders.
+  Checked on the server for every request.
+- **Cross-site requests**: write requests from another site are refused.
+- **Documents**: file types are decided from the file contents, not the name; web pages and scripts are
+  refused. Files are stored under generated names. They are served only to signed-in users, with headers
+  that stop the browser running anything inside them.
+- **CSV**: exported cells that start with `=`, `+`, `-` or `@` are escaped so a spreadsheet cannot run them.
+- **Secrets**: the AI key is never shown in the interface or logs; QuickBooks tokens are encrypted with
+  AES-256-GCM using `SECRET_KEY`.
+- **Audit log**: sign-ins, uploads, corrections, approvals (with override reasons), rejections, sends and
+  settings changes are recorded in the `audit_log` table.
+
+## What you should do
+
+- Put PromptOrders behind HTTPS (a reverse proxy such as Caddy or nginx) if anyone reaches it over a
+  network, and set `PUBLIC_URL=https://...`.
+- Keep `.env` private and back up the data folder (`data/` or the Docker volume). It holds your orders,
+  customers and catalogue.
+- Use a dedicated orders mailbox with an app password.
+- Choose an AI provider whose data terms you accept; order documents are sent to it (see
+  [ai-providers.md](ai-providers.md)), or use a local model.
+
+## Reporting a vulnerability
+
+Please email security reports to arthur@duyalabs.xyz rather than opening a public issue.

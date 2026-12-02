@@ -1,0 +1,15 @@
+services:
+  promptorders:
+    build: .
+    image: promptorders:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+    volumes:
+      - promptorders-data:/app/data
+
+volumes:
+  promptorders-data:

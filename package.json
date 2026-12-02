@@ -9,15 +9,15 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch --disable-warning=ExperimentalWarning src/server.ts",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs && vite build web",
-    "start": "node dist/server.js",
+    "start": "node --disable-warning=ExperimentalWarning dist/server.js",
     "test": "vitest run --pool=forks --maxWorkers=1",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
-    "demo": "tsx scripts/demo.ts",
-    "bench": "tsx scripts/bench.ts",
+    "demo": "tsx --disable-warning=ExperimentalWarning src/cli.ts demo",
+    "bench": "tsx --disable-warning=ExperimentalWarning scripts/bench.ts",
     "samples": "tsx scripts/make-samples.ts",
-    "check-ai": "tsx scripts/check-ai.ts"
+    "check-ai": "tsx --disable-warning=ExperimentalWarning scripts/check-ai.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

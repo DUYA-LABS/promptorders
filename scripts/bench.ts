@@ -2,7 +2,6 @@
 // and compares the result with the expected answer in samples/manifest.json.
 // Usage: npm run bench            (uses the AI settings in .env)
 //        npm run bench -- --only 07,09
-import '../src/quiet-warnings.js';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
