@@ -15,12 +15,10 @@ const email = z.string().trim().toLowerCase().email().max(200);
 const password = z.string().min(10, 'Password must be at least 10 characters').max(200);
 const name = z.string().trim().min(1).max(100);
 
-// Per email from one address: stops guessing. Per email from anywhere: a much higher ceiling, so
-// spreading guesses over many addresses does not help, while a stranger cannot lock the owner out.
+// Per email from one address (or one remembered browser): stops guessing. Per email from anywhere: a
+// higher limit that remembered browsers are exempt from, so a stranger cannot lock the owner out.
 const MAX_FAILED = 10;
 const MAX_FAILED_ANY_ADDRESS = 30;
-// A hard ceiling that applies even to remembered browsers, in case a remembered browser is stolen.
-const MAX_FAILED_EVEN_KNOWN = 100;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -62,14 +60,17 @@ authRoutes.post('/login', async (c) => {
     | undefined;
   // The shared limit stops guessing spread across many addresses. A browser that signed in to this
   // account before is exempt from it, so a stranger cannot lock the real person out.
-  const knownDevice = user ? isKnownDevice(db, user.id, getCookie(c, DEVICE_COOKIE)) : false;
-  if (fromHere.n >= MAX_FAILED || fromAnywhere.n >= MAX_FAILED_EVEN_KNOWN || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
+  const deviceToken = getCookie(c, DEVICE_COOKIE);
+  const knownDevice = user ? isKnownDevice(db, user.id, deviceToken) : false;
+  const deviceHash = knownDevice && deviceToken ? hashToken(deviceToken) : null;
+  const fromDevice = deviceHash ? (db.prepare('SELECT count(*) AS n FROM login_attempts WHERE device = ? AND at > ?').get(deviceHash, since) as { n: number }).n : 0;
+  if (fromHere.n >= MAX_FAILED || fromDevice >= MAX_FAILED || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
     throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
   }
 
   const ok = await verifyPassword(input.password, user?.password_hash ?? (await getDummyHash()));
   if (!user || !ok || user.disabled_at) {
-    db.prepare('INSERT INTO login_attempts (email, ip) VALUES (?, ?)').run(input.email, ip);
+    db.prepare('INSERT INTO login_attempts (email, ip, device) VALUES (?, ?, ?)').run(input.email, ip, deviceHash);
     throw new HttpError(401, 'Email or password is incorrect');
   }
   db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(input.email, ip);
