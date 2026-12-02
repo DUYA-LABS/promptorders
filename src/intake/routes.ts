@@ -8,6 +8,8 @@ import { audit } from '../audit.js';
 import { HttpError, idParam } from '../http.js';
 import { detectType, getDocument, storeDocument, UploadRejected } from './store.js';
 import { ingestEmail } from './email.js';
+import { pdfPreview, previewPagePath } from '../prepare/preview.js';
+import { PrepareError } from '../prepare/index.js';
 
 export const intakeRoutes = new Hono<AppEnv>();
 
@@ -67,5 +69,32 @@ intakeRoutes.get('/documents/:id/file', requireUser(), (c) => {
     'cache-control': 'private, max-age=3600',
     // Text and images cannot run scripts; PDFs are shown by the browser's own viewer.
     ...(doc.mime === 'application/pdf' ? {} : { 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" }),
+  });
+});
+
+intakeRoutes.get('/documents/:id/preview', requireUser(), async (c) => {
+  const { db, config } = c.var.deps;
+  const doc = getDocument(db, idParam(c.req.param('id')));
+  if (!doc || !doc.path) throw new HttpError(404, 'Not found');
+  if (doc.mime !== 'application/pdf') throw new HttpError(400, 'Only PDFs have page previews');
+  try {
+    return c.json(await pdfPreview(config.dataDir, doc.duplicate_of ?? doc.id, doc.path));
+  } catch (e) {
+    if (e instanceof PrepareError) throw new HttpError(422, e.message);
+    throw e;
+  }
+});
+
+intakeRoutes.get('/documents/:id/pages/:page', requireUser(), (c) => {
+  const { db, config } = c.var.deps;
+  const doc = getDocument(db, idParam(c.req.param('id')));
+  const page = Number(c.req.param('page'));
+  if (!doc || !Number.isInteger(page) || page < 1) throw new HttpError(404, 'Not found');
+  const file = previewPagePath(config.dataDir, doc.duplicate_of ?? doc.id, page);
+  if (!file) throw new HttpError(404, 'Not found');
+  return c.body(readFileSync(file), 200, {
+    'content-type': 'image/jpeg',
+    'cache-control': 'private, max-age=86400',
+    'x-content-type-options': 'nosniff',
   });
 });

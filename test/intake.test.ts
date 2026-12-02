@@ -208,3 +208,21 @@ describe('mailbox safety', () => {
     expect(db.prepare('select sender, status from documents').get()).toMatchObject({ sender: 'attacker@evil.test', status: 'failed' });
   });
 });
+
+describe('PDF page previews', () => {
+  it('renders pages to images once and serves them to signed-in users', async () => {
+    const dir = tmp();
+    const t = await withOwner(testApp({ config: testConfig({ dataDir: dir }) }));
+    const { textPdf } = await import('./fixtures.js');
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(await textPdf(['PO 1', 'HLF-1001 x 2']))]), 'po.pdf');
+    const up = await (await t.app.request('/api/documents', { method: 'POST', body: form, headers: { cookie: t.getCookie() } })).json();
+    const id = up.documents[0].id;
+    const preview = await t.app.request(`/api/documents/${id}/preview`, { headers: { cookie: t.getCookie() } });
+    expect(await preview.json()).toEqual({ pages: 1 });
+    const page = await t.app.request(`/api/documents/${id}/pages/1`, { headers: { cookie: t.getCookie() } });
+    expect(page.headers.get('content-type')).toBe('image/jpeg');
+    expect((await t.app.request(`/api/documents/${id}/pages/1`)).status).toBe(401);
+    expect((await t.app.request(`/api/documents/${id}/pages/2`, { headers: { cookie: t.getCookie() } })).status).toBe(404);
+  });
+});

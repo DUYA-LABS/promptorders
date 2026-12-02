@@ -22,7 +22,10 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true }
 const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
 const page = await context.newPage();
 const consoleErrors = [];
-page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+// Chrome logs every 401 response; those are expected here (the deliberate wrong password and the
+// signed-out check on first load), so only other errors count.
+page.on('console', (m) => m.type() === 'error' && !/status of 401/.test(m.text()) && consoleErrors.push(m.text()));
+const shot = async (name) => process.env.SHOTS_DIR && page.screenshot({ path: `${process.env.SHOTS_DIR}/${name}.png`, fullPage: false });
 page.on('pageerror', (e) => consoleErrors.push(e.message));
 
 async function noHorizontalOverflow(label) {
@@ -49,6 +52,7 @@ try {
   check('signs in and shows Orders', true);
 
   // Inbox
+  await shot('inbox-desktop');
   const rows = await page.locator('table.orders tbody tr').count();
   check('review queue lists orders', rows >= 10, `${rows} rows`);
   const notOrder = await page.getByText(/not an order/).isVisible();
@@ -79,6 +83,7 @@ try {
 
   // Product picker on an AI-matched line
   await openOrder('Harbor Grill');
+  await shot('review-desktop');
   const aiLine = page.locator('article.line').filter({ hasText: 'suggested by AI' }).first();
   check('AI matches are labelled for checking', (await aiLine.count()) === 1);
   await aiLine.getByRole('button', { name: 'Change' }).click();
@@ -111,7 +116,7 @@ try {
 
   // Settings
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('heading', { name: 'AI' }).waitFor();
+  await page.getByRole('heading', { name: 'AI', exact: true }).waitFor();
   const settingsText = await page.locator('main').innerText();
   check('settings show the AI models', /minimax|nemotron|model/i.test(settingsText));
   check('settings never show the API key', !/nvapi-|sk-[a-z0-9]/i.test(settingsText));
@@ -129,12 +134,14 @@ try {
   await noHorizontalOverflow('orders at 360px');
   await openOrder('Golden Wok');
   await noHorizontalOverflow('review at 360px');
+  await shot('review-phone');
   await page.goto(`${BASE}/settings`);
-  await page.getByRole('heading', { name: 'AI' }).waitFor();
+  await page.getByRole('heading', { name: 'AI', exact: true }).waitFor();
   await noHorizontalOverflow('settings at 360px');
   await page.setViewportSize({ width: 820, height: 1000 });
   await openOrder('Golden Wok');
   await noHorizontalOverflow('review at tablet width');
+  await shot('review-tablet');
 
   check('no errors in the browser console', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 } catch (e) {
