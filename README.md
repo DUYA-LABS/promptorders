@@ -11,6 +11,21 @@ except the AI provider you choose.
 
 Built by [Duya Labs](https://duyalabs.xyz). MIT licensed.
 
+![A fax, a handwritten list and an informal email become checked orders in PromptOrders](docs/media/promptorders-demo.gif)
+
+*16-second tour ([MP4](docs/media/promptorders-demo.mp4)). Everything shown is the real app running on the
+fictional sample distributor in `samples/`.*
+
+| A faxed order, read and matched | A problem that blocks approval |
+|---|---|
+| ![Review screen: the fax next to the order it became](docs/screenshots/review-fax.png) | ![Gloves ordered in cases although they are sold per box, flagged in red](docs/screenshots/review-problem.png) |
+| **A phone photo of a handwritten list** | **The order queue** |
+| ![Review screen: a handwritten list next to its matched lines](docs/screenshots/review-handwritten.png) | ![Orders waiting for review, with the problems in each](docs/screenshots/inbox.png) |
+
+<img src="docs/screenshots/phone-review.png" alt="The review screen on a phone" width="260" align="right" />
+
+It works on a phone too: the original document sits above the order, and approving is one tap.
+
 ## What it does
 
 1. **Takes orders in** from a mailbox it checks every minute (any IMAP account: Gmail, Outlook,
