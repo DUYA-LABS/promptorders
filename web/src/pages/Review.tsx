@@ -55,7 +55,8 @@ export function Review({ id }: { id: number }) {
   if (!d) return <div className="page" aria-busy="true"><p className="muted">Loading order…</p></div>;
 
   const { order, lines } = d;
-  const editable = EDITABLE.has(order.status);
+  // After a send with an unknown outcome the order may already exist in the business system: no edits.
+  const editable = EDITABLE.has(order.status) && !(order.status === 'post_failed' && order.post_uncertain);
   const all = [...order.flags, ...lines.flatMap((l) => l.flags)];
   const errors = all.filter((f) => f.severity === 'error');
   const warnings = all.filter((f) => f.severity === 'warning');
@@ -79,7 +80,15 @@ export function Review({ id }: { id: number }) {
 
         <section className="order-pane" aria-label="Order details">
           {error && <Notice kind="error">{error}</Notice>}
-          {order.status === 'post_failed' && order.post_error && <Notice kind="error">Sending failed: {order.post_error}</Notice>}
+          {order.status === 'post_failed' && order.post_error && (
+            <Notice kind="error">
+              Sending failed: {order.post_error}
+              <br />
+              {order.post_uncertain
+                ? 'It may still have reached your business system, so it cannot be changed. Check there, then send again (it will not create a second copy) or reject it.'
+                : 'Changing anything sends it back for approval.'}
+            </Notice>
+          )}
           {order.status === 'posted' && (
             <Notice kind="success">
               Sent{order.external_url ? <> · <a href={order.external_url} target="_blank" rel="noreferrer">Open in QuickBooks</a></> : ' · included in the CSV download'}
@@ -136,7 +145,7 @@ export function Review({ id }: { id: number }) {
             <strong>{money(total)}</strong>
           </div>
 
-          {editable && (
+          {(editable || order.status === 'post_failed') && (
             <div className="actions">
               <div className="actions-summary" aria-live="polite">
                 {errors.length > 0 ? (
@@ -163,7 +172,7 @@ export function Review({ id }: { id: number }) {
               {canOverride && order.status === 'review' && !overriding && (
                 <button onClick={() => setOverriding(true)}>Approve anyway…</button>
               )}
-              {order.status === 'review' && (
+              {(order.status === 'review' || order.status === 'post_failed') && (
                 <button
                   className="danger-quiet"
                   disabled={saving}

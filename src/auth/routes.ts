@@ -1,10 +1,11 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { z } from 'zod';
 import type { AppEnv } from '../app.js';
 import { tx } from '../db/index.js';
 import { audit } from '../audit.js';
-import { body, HttpError } from '../http.js';
+import { body, HttpError, idParam } from '../http.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { createSession, deleteSession, hashToken, SESSION_COOKIE, SESSION_DAYS } from './sessions.js';
 import { requireUser } from './middleware.js';
@@ -13,7 +14,10 @@ const email = z.string().trim().toLowerCase().email().max(200);
 const password = z.string().min(10, 'Password must be at least 10 characters').max(200);
 const name = z.string().trim().min(1).max(100);
 
+// Per email from one address: stops guessing. Per email from anywhere: a much higher ceiling, so
+// spreading guesses over many addresses does not help, while a stranger cannot lock the owner out.
 const MAX_FAILED = 10;
+const MAX_FAILED_ANY_ADDRESS = 100;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -47,18 +51,20 @@ authRoutes.post('/login', async (c) => {
   const { db } = c.var.deps;
   const input = await body(c, z.object({ email, password: z.string().max(200) }));
   const since = new Date(Date.now() - WINDOW_MS).toISOString();
-  const failed = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND at > ?').get(input.email, since) as { n: number };
-  if (failed.n >= MAX_FAILED) throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
+  const ip = clientIp(c);
+  const fromHere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND ip = ? AND at > ?').get(input.email, ip, since) as { n: number };
+  const fromAnywhere = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE email = ? AND at > ?').get(input.email, since) as { n: number };
+  if (fromHere.n >= MAX_FAILED || fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS) throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
 
-  const user = db.prepare('SELECT id, password_hash FROM users WHERE email = ?').get(input.email) as
-    | { id: number; password_hash: string }
+  const user = db.prepare('SELECT id, password_hash, disabled_at FROM users WHERE email = ?').get(input.email) as
+    | { id: number; password_hash: string; disabled_at: string | null }
     | undefined;
   const ok = await verifyPassword(input.password, user?.password_hash ?? (await getDummyHash()));
-  if (!user || !ok) {
-    db.prepare('INSERT INTO login_attempts (email) VALUES (?)').run(input.email);
+  if (!user || !ok || user.disabled_at) {
+    db.prepare('INSERT INTO login_attempts (email, ip) VALUES (?, ?)').run(input.email, ip);
     throw new HttpError(401, 'Email or password is incorrect');
   }
-  db.prepare('DELETE FROM login_attempts WHERE email = ?').run(input.email);
+  db.prepare('DELETE FROM login_attempts WHERE email = ? AND ip = ?').run(input.email, ip);
   audit(db, user.id, 'user.login', 'user', user.id);
   startSession(c, user.id);
   return c.json({ ok: true });
@@ -85,8 +91,33 @@ authRoutes.post('/me/password', requireUser(), async (c) => {
 });
 
 authRoutes.get('/users', requireUser('owner'), (c) =>
-  c.json(c.var.deps.db.prepare('SELECT id, email, name, role, created_at FROM users ORDER BY id').all()),
+  c.json(c.var.deps.db.prepare('SELECT id, email, name, role, created_at, disabled_at FROM users ORDER BY id').all()),
 );
+
+/** Owner changes another person's role, turns their access off or on, or sets a new password. Every
+ * change signs that person out everywhere. */
+authRoutes.patch('/users/:id', requireUser('owner'), async (c) => {
+  const { db } = c.var.deps;
+  const id = idParam(c.req.param('id'));
+  const input = await body(c, z.object({ role: z.enum(['owner', 'reviewer']).optional(), disabled: z.boolean().optional(), password: password.optional() }));
+  if (id === c.var.user.id && (input.role || input.disabled !== undefined)) throw new HttpError(409, 'You cannot change your own role or access');
+  const hash = input.password ? await hashPassword(input.password) : null;
+  tx(db, () => {
+    const target = db.prepare('SELECT role, disabled_at FROM users WHERE id = ?').get(id) as { role: string; disabled_at: string | null } | undefined;
+    if (!target) throw new HttpError(404, 'User not found');
+    const losingOwner = target.role === 'owner' && !target.disabled_at && (input.role === 'reviewer' || input.disabled === true);
+    if (losingOwner) {
+      const owners = db.prepare("SELECT count(*) AS n FROM users WHERE role = 'owner' AND disabled_at IS NULL").get() as { n: number };
+      if (owners.n <= 1) throw new HttpError(409, 'There must always be at least one active owner');
+    }
+    if (input.role) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(input.role, id);
+    if (input.disabled !== undefined) db.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').run(input.disabled ? new Date().toISOString() : null, id);
+    if (hash) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+  });
+  audit(db, c.var.user.id, 'user.update', 'user', id, { role: input.role, disabled: input.disabled, passwordReset: Boolean(input.password) });
+  return c.json({ ok: true });
+});
 
 authRoutes.post('/users', requireUser('owner'), async (c) => {
   const { db } = c.var.deps;
@@ -109,4 +140,14 @@ function startSession(c: Context<AppEnv>, userId: number): void {
     maxAge: SESSION_DAYS * 86_400,
     secure: c.var.deps.config.publicUrl?.startsWith('https:') ?? false,
   });
+}
+
+/** The connecting address. Behind a reverse proxy every client may share one address; the per-email
+ * ceiling still applies then. */
+function clientIp(c: Context<AppEnv>): string {
+  try {
+    return getConnInfo(c).remote.address ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }

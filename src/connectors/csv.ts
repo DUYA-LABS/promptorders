@@ -1,4 +1,4 @@
-import type { Db } from '../db/index.js';
+import { tx, type Db } from '../db/index.js';
 import { toCsv } from '../csv.js';
 import type { Connector } from './types.js';
 
@@ -56,4 +56,19 @@ export function exportOrdersCsv(db: Db, opts: { from?: string; to?: string; orde
       money(r.price_cents), money(Math.round(r.price_cents * r.qty)),
     ]),
   ]);
+}
+
+/**
+ * Downloads approved orders not downloaded before and marks them, in one transaction, so a distributor
+ * importing the file every day never imports the same order twice.
+ */
+export function exportNewOrdersCsv(db: Db): { csv: string; count: number } {
+  return tx(db, () => {
+    const ids = (db.prepare("SELECT id FROM orders WHERE status IN ('approved', 'posting', 'posted') AND exported_at IS NULL").all() as { id: number }[]).map((r) => r.id);
+    if (!ids.length) return { csv: exportOrdersCsv(db, { orderIds: [-1] }), count: 0 };
+    const out = exportOrdersCsv(db, { orderIds: ids });
+    const mark = db.prepare("UPDATE orders SET exported_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?");
+    for (const id of ids) mark.run(id);
+    return { csv: out, count: ids.length };
+  });
 }

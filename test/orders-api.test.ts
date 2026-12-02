@@ -107,3 +107,66 @@ describe('orders API', () => {
     expect(JSON.stringify(s)).not.toMatch(/apiKey/);
   });
 });
+
+describe('CSV downloads', () => {
+  it('"new orders" includes each approved order once, then marks it', async () => {
+    const { t, id } = await setup();
+    const detail = await (await t.call('GET', `/api/orders/${id}`)).json();
+    await t.call('PATCH', `/api/orders/${id}/lines/${detail.lines[0].id}`, { sku: 'HLF-1001' });
+    await t.call('POST', `/api/orders/${id}/approve`, {});
+    expect(await (await t.call('GET', '/api/exports/pending')).json()).toEqual({ count: 1 });
+    const first = await t.call('POST', '/api/exports/new');
+    expect(first.headers.get('x-order-count')).toBe('1');
+    expect(await first.text()).toContain('HLF-1001');
+    const second = await t.call('POST', '/api/exports/new');
+    expect(second.headers.get('x-order-count')).toBe('0');
+    expect((await second.text()).trim().split('\n')).toHaveLength(1);
+    // A re-download of a period still works and does not change anything.
+    const range = await t.call('GET', `/api/exports/orders.csv?from=${encodeURIComponent(new Date(Date.now() - 3600_000).toISOString())}`);
+    expect(await range.text()).toContain('HLF-1001');
+  });
+
+  it('rejects a date-only range (it would be read as UTC, not the user’s day)', async () => {
+    const { t } = await setup();
+    expect((await t.call('GET', '/api/exports/orders.csv?from=2026-12-01')).status).toBe(400);
+  });
+});
+
+describe('managing people', () => {
+  it('turning someone off signs them out at once and blocks sign-in', async () => {
+    const { t } = await setup();
+    await t.call('POST', '/api/users', { email: 'rev@example.com', name: 'Rev', password: 'reviewer password 1', role: 'reviewer' });
+    const ownerCookie = t.getCookie();
+    t.setCookie('');
+    await t.call('POST', '/api/login', { email: 'rev@example.com', password: 'reviewer password 1' });
+    const reviewerCookie = t.getCookie();
+    t.setCookie(ownerCookie);
+    const users = await (await t.call('GET', '/api/users')).json();
+    const rev = users.find((u: { email: string }) => u.email === 'rev@example.com');
+    expect((await t.call('PATCH', `/api/users/${rev.id}`, { disabled: true })).status).toBe(200);
+    t.setCookie(reviewerCookie);
+    expect((await t.call('GET', '/api/me')).status).toBe(401);
+    t.setCookie('');
+    expect((await t.call('POST', '/api/login', { email: 'rev@example.com', password: 'reviewer password 1' })).status).toBe(401);
+  });
+
+  it('keeps at least one active owner and refuses changes to yourself', async () => {
+    const { t } = await setup();
+    const me = await (await t.call('GET', '/api/me')).json();
+    expect((await t.call('PATCH', `/api/users/${me.id}`, { disabled: true })).status).toBe(409);
+    await t.call('POST', '/api/users', { email: 'o2@example.com', name: 'O2', password: 'owner two password', role: 'owner' });
+    const users = await (await t.call('GET', '/api/users')).json();
+    const o2 = users.find((u: { email: string }) => u.email === 'o2@example.com');
+    expect((await t.call('PATCH', `/api/users/${o2.id}`, { role: 'reviewer' })).status).toBe(200);
+  });
+
+  it('resets a password', async () => {
+    const { t } = await setup();
+    await t.call('POST', '/api/users', { email: 'rev@example.com', name: 'Rev', password: 'reviewer password 1', role: 'reviewer' });
+    const users = await (await t.call('GET', '/api/users')).json();
+    const rev = users.find((u: { email: string }) => u.email === 'rev@example.com');
+    await t.call('PATCH', `/api/users/${rev.id}`, { password: 'a new temporary pass' });
+    t.setCookie('');
+    expect((await t.call('POST', '/api/login', { email: 'rev@example.com', password: 'a new temporary pass' })).status).toBe(200);
+  });
+});

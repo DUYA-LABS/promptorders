@@ -151,18 +151,21 @@ export const DUPLICATE_WINDOW_MS = 3 * 86_400_000;
  * Keeps an email we cannot use (no readable attachment or text) as a failed document, so a person sees
  * it on the Orders page with the reason instead of it being retried silently forever.
  */
-export function storeRejectedEmail(db: Db, dataDir: string, raw: Uint8Array, reason: string): DocumentRow {
-  const text = Buffer.from(raw.subarray(0, 64_000)).toString('latin1');
-  const header = (name: string) => text.match(new RegExp(`^${name}:\\s*(.+)$`, 'mi'))?.[1]?.trim().slice(0, 300) ?? null;
-  const from = header('From');
-  const sender = from?.match(/<([^>]+)>/)?.[1] ?? from;
+export function storeRejectedEmail(
+  db: Db,
+  dataDir: string,
+  raw: Uint8Array,
+  reason: string,
+  // Sender details come from the real email parser, or stay empty if the email could not be parsed.
+  meta: { sender: string | null; subject: string | null; messageId: string | null } | null,
+): DocumentRow {
   return tx(db, () => {
     const r = db
       .prepare(
         `INSERT INTO documents (source, message_id, sender, subject, sha256, filename, mime, size, path, status, error)
          VALUES ('imap', ?, ?, ?, ?, 'email.eml', 'message/rfc822', ?, '', 'failed', ?)`,
       )
-      .run(header('Message-ID'), sender?.toLowerCase() ?? null, header('Subject'), createHash('sha256').update(raw).digest('hex'), raw.length, reason);
+      .run(meta?.messageId ?? null, meta?.sender ?? null, meta?.subject ?? null, createHash('sha256').update(raw).digest('hex'), raw.length, reason);
     const id = Number(r.lastInsertRowid);
     mkdirSync(join(dataDir, 'docs'), { recursive: true });
     writeFileSync(join(dataDir, `docs/${id}.eml`), raw);

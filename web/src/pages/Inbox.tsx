@@ -44,9 +44,7 @@ export function Inbox() {
     <div className="page">
       <div className="page-head">
         <h1>Orders</h1>
-        <a className="button" href="/api/exports/orders.csv" download>
-          Download CSV
-        </a>
+        <DownloadNew pollMs={pollMs} />
       </div>
 
       <Upload onUploaded={reloadAll} />
@@ -137,7 +135,8 @@ function DocumentActivity({ docs, onChange }: { docs: DocumentRow[]; onChange: (
   const reading = docs.filter((d) => d.status === 'queued' || d.status === 'processing');
   const failed = docs.filter((d) => d.status === 'failed');
   const notOrders = docs.filter((d) => d.status === 'not_order').slice(0, 5);
-  if (!reading.length && !failed.length && !notOrders.length) return null;
+  const duplicates = docs.filter((d) => d.status === 'duplicate').slice(0, 5);
+  if (!reading.length && !failed.length && !notOrders.length && !duplicates.length) return null;
 
   const reprocess = async (id: number) => {
     setError(null);
@@ -186,6 +185,54 @@ function DocumentActivity({ docs, onChange }: { docs: DocumentRow[]; onChange: (
           ))}
         </details>
       )}
+      {duplicates.length > 0 && (
+        <details className="not-orders">
+          <summary>{duplicates.length} recent file{duplicates.length > 1 ? 's were' : ' was'} skipped as already received</summary>
+          {duplicates.map((d) => (
+            <div key={d.id} className="doc-row">
+              <div>
+                <strong>{d.subject ?? d.filename}</strong> <span className="muted small">{d.sender}</span>
+              </div>
+              <div className="row-actions">
+                <a href={`/api/documents/${d.id}/file`} target="_blank" rel="noreferrer">Open</a>
+                <button onClick={() => void reprocess(d.id)}>Read anyway</button>
+              </div>
+            </div>
+          ))}
+        </details>
+      )}
     </section>
+  );
+}
+
+/** Downloads the orders approved since the last download, so a daily import never takes an order twice. */
+function DownloadNew({ pollMs }: { pollMs: number }) {
+  const pending = useApi<{ count: number }>('/exports/pending', { pollMs });
+  const [error, setError] = useState<string | null>(null);
+  const n = pending.data?.count ?? 0;
+  async function download() {
+    setError(null);
+    try {
+      const res = await fetch('/api/exports/new', { method: 'POST', credentials: 'same-origin' });
+      if (!res.ok) throw new Error('Download failed');
+      const name = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'promptorders.csv';
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      void pending.reload();
+    } catch {
+      setError('Could not download. Try again.');
+    }
+  }
+  return (
+    <div className="row-actions">
+      {error && <span className="error small">{error}</span>}
+      <button onClick={() => void download()} disabled={n === 0} title="Approved orders not downloaded before">
+        Download new orders{n > 0 ? ` (${n})` : ''}
+      </button>
+    </div>
   );
 }

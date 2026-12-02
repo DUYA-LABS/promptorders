@@ -1,6 +1,6 @@
 import PostalMime from 'postal-mime';
 import type { Db } from '../db/index.js';
-import { storeDocument, UploadRejected, detectType, type DocumentRow } from './store.js';
+import { storeDocument, storeRejectedEmail, UploadRejected, detectType, type DocumentRow } from './store.js';
 
 const SUPPORTED = new Set(['application/pdf', 'image/png', 'image/jpeg', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv']);
 
@@ -31,6 +31,8 @@ export async function ingestEmail(
   raw: Uint8Array,
   source: 'imap' | 'upload' = 'imap',
   uploadedBy: number | null = null,
+  /** Keep an unusable email as a failed document (mailbox intake) instead of refusing it (uploads). */
+  opts: { keepUnusable?: boolean } = {},
 ): Promise<{ document: DocumentRow; duplicate: boolean }[]> {
   const email = await PostalMime.parse(raw);
   const sender = email.from?.address?.toLowerCase() ?? null;
@@ -54,7 +56,11 @@ export async function ingestEmail(
 
   if (results.length === 0) {
     const text = (email.text?.trim() || htmlToText(email.html ?? '')).slice(0, 50_000);
-    if (!text) throw new UploadRejected(400, 'The email has no text and no supported attachment');
+    if (!text) {
+      const reason = 'The email has no text and no attachment PromptOrders can read (PDF, image, Excel or CSV)';
+      if (opts.keepUnusable) return [{ document: storeRejectedEmail(db, dataDir, raw, reason, { sender, subject, messageId }), duplicate: false }];
+      throw new UploadRejected(400, reason);
+    }
     const body = `From: ${email.from?.address ?? ''}\nSubject: ${subject ?? ''}\nDate: ${email.date ?? ''}\n\n${text}`;
     results.push(
       storeDocument(db, dataDir, {

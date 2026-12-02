@@ -1,5 +1,5 @@
 export type Role = 'owner' | 'reviewer';
-export type User = { id: number; email: string; name: string; role: Role };
+export type User = { id: number; email: string; name: string; role: Role; disabled_at?: string | null };
 
 export type OrderStatus = 'review' | 'approved' | 'posting' | 'posted' | 'post_failed' | 'rejected';
 
@@ -57,6 +57,8 @@ export type OrderDetail = {
     external_id: string | null;
     external_url: string | null;
     post_error: string | null;
+    post_uncertain: number;
+    exported_at: string | null;
     created_at: string;
   };
   lines: Line[];

@@ -10,7 +10,7 @@ import { enqueue, enqueuePostOnce } from '../jobs/queue.js';
 import { getItemBySku, type CatalogueItem } from '../catalogue/repo.js';
 import { getCustomer } from '../customers/repo.js';
 import { getDocument } from '../intake/store.js';
-import { exportOrdersCsv } from '../connectors/csv.js';
+import { exportNewOrdersCsv, exportOrdersCsv } from '../connectors/csv.js';
 import { getLines, getOrder } from './repo.js';
 import { ActionRefused, addLine, approveOrder, deleteLine, rejectOrder, updateLine, updateOrder } from './actions.js';
 
@@ -174,7 +174,7 @@ orderRoutes.post('/orders/:id/post', requireUser(), (c) => {
 
 orderRoutes.get('/documents', requireUser(), (c) => {
   const { db } = c.var.deps;
-  const status = c.req.query('status') ?? 'queued,processing,failed,not_order';
+  const status = c.req.query('status') ?? 'queued,processing,failed,not_order,duplicate';
   const list = status.split(',').filter((s) => ['queued', 'processing', 'done', 'failed', 'duplicate', 'not_order'].includes(s));
   if (!list.length) throw new HttpError(400, 'Unknown status');
   const docs = db
@@ -191,26 +191,47 @@ orderRoutes.post('/documents/:id/reprocess', requireUser(), (c) => {
   const id = idParam(c.req.param('id'));
   tx(db, () => {
     const doc = getDocument(db, id);
-    if (!doc || doc.status === 'duplicate') throw new HttpError(404, 'Document not found');
+    if (!doc) throw new HttpError(404, 'Document not found');
     if (doc.status === 'queued' || doc.status === 'processing') throw new HttpError(409, 'This document is already being read');
     const locked = db.prepare("SELECT 1 FROM orders WHERE document_id = ? AND status NOT IN ('review', 'rejected')").get(id);
     if (locked) throw new HttpError(409, 'An order from this document was already approved, so it cannot be read again');
     db.prepare('DELETE FROM orders WHERE document_id = ?').run(id);
-    db.prepare("UPDATE documents SET status = 'queued', error = NULL WHERE id = ?").run(id);
+    // "Read anyway" on a skipped duplicate turns it into a document of its own.
+    db.prepare("UPDATE documents SET status = 'queued', error = NULL, duplicate_of = NULL WHERE id = ?").run(id);
     enqueue(db, 'process_document', { documentId: id });
   });
   audit(db, c.var.user.id, 'document.reprocess', 'document', id);
   return c.json({ ok: true });
 });
 
+const isoInstant = z.iso.datetime({ offset: true });
+
+/** Re-download any period (does not change what counts as "new"). from/to are exact times, so the
+ * browser can send the start and end of the user's local day. */
 orderRoutes.get('/exports/orders.csv', requireUser(), (c) => {
   const from = c.req.query('from');
   const to = c.req.query('to');
-  for (const d of [from, to]) if (d && !isoDate.safeParse(d).success) throw new HttpError(400, 'from/to must be YYYY-MM-DD');
+  for (const d of [from, to]) if (d && !isoInstant.safeParse(d).success) throw new HttpError(400, 'from/to must be ISO date-times');
   const csv = exportOrdersCsv(c.var.deps.db, { from, to });
   audit(c.var.deps.db, c.var.user.id, 'orders.export', 'order', null, { from, to });
   return c.body(csv, 200, {
     'content-type': 'text/csv; charset=utf-8',
     'content-disposition': `attachment; filename="promptorders-${new Date().toISOString().slice(0, 10)}.csv"`,
   });
+});
+
+/** Orders approved since the last "new orders" download; marks them so they are not downloaded twice. */
+orderRoutes.post('/exports/new', requireUser(), (c) => {
+  const { csv, count } = exportNewOrdersCsv(c.var.deps.db);
+  audit(c.var.deps.db, c.var.user.id, 'orders.export_new', 'order', null, { count });
+  return c.body(csv, 200, {
+    'content-type': 'text/csv; charset=utf-8',
+    'content-disposition': `attachment; filename="promptorders-new-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.csv"`,
+    'x-order-count': String(count),
+  });
+});
+
+orderRoutes.get('/exports/pending', requireUser(), (c) => {
+  const n = c.var.deps.db.prepare("SELECT count(*) AS n FROM orders WHERE status IN ('approved', 'posting', 'posted') AND exported_at IS NULL").get() as { n: number };
+  return c.json({ count: n.n });
 });

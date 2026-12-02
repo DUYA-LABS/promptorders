@@ -163,12 +163,15 @@ function ExportForm() {
   const today = new Date().toISOString().slice(0, 10);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const href = `/api/exports/orders.csv?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}`;
+  // Send exact times for the start of the chosen local days, so "Dec 2" means Dec 2 where the user is.
+  const localStart = (d: string) => new Date(`${d}T00:00:00`).toISOString();
+  const href = `/api/exports/orders.csv?${new URLSearchParams({ ...(from ? { from: localStart(from) } : {}), ...(to ? { to: localStart(to) } : {}) })}`;
   return (
     <div className="export">
       <label>From<input type="date" value={from} max={today} onChange={(e) => setFrom(e.target.value)} /></label>
       <label>Before<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-      <a className="button" href={href} download>Download approved orders (CSV)</a>
+      <a className="button" href={href} download>Download again for these dates</a>
+      <p className="muted small block">For your daily import use "Download new orders" on the Orders page: it never includes an order twice.</p>
     </div>
   );
 }
@@ -195,7 +198,7 @@ function Users() {
       <h2>People</h2>
       <ul className="people">
         {users.data?.map((u) => (
-          <li key={u.id}><strong>{u.name}</strong> <span className="muted">{u.email} · {u.role}</span></li>
+          <Person key={u.id} person={u} onChange={(text, kind) => { setMsg({ kind, text }); void users.reload(); }} />
         ))}
       </ul>
       <h3>Add a person</h3>
@@ -213,5 +216,51 @@ function Users() {
         <button className="primary">Add person</button>
       </form>
     </section>
+  );
+}
+
+function Person({ person, onChange }: { person: User; onChange: (text: string, kind: 'success' | 'error') => void }) {
+  const { user } = useSession();
+  const [resetting, setResetting] = useState(false);
+  const self = user?.id === person.id;
+  const change = async (body: Record<string, unknown>, done: string) => {
+    try {
+      await api('PATCH', `/users/${person.id}`, body);
+      onChange(done, 'success');
+    } catch (e) {
+      onChange(e instanceof ApiError ? e.message : 'Could not change this person', 'error');
+    }
+  };
+  return (
+    <li className="person">
+      <div>
+        <strong>{person.name}</strong> <span className="muted">{person.email} · {person.role}{person.disabled_at ? ' · access off' : ''}{self ? ' · you' : ''}</span>
+      </div>
+      {!self && (
+        <div className="row-actions">
+          <button className="link small" onClick={() => void change({ role: person.role === 'owner' ? 'reviewer' : 'owner' }, 'Role changed')}>
+            Make {person.role === 'owner' ? 'reviewer' : 'owner'}
+          </button>
+          <button className="link small" onClick={() => void change({ disabled: !person.disabled_at }, person.disabled_at ? 'Access turned back on' : 'Access turned off and signed out')}>
+            {person.disabled_at ? 'Turn access on' : 'Turn access off'}
+          </button>
+          {!resetting && <button className="link small" onClick={() => setResetting(true)}>Set new password</button>}
+        </div>
+      )}
+      {resetting && (
+        <form
+          className="row-actions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const pw = String(new FormData(e.currentTarget).get('pw') ?? '');
+            void change({ password: pw }, 'Password set. Give it to them in person or by phone.').then(() => setResetting(false));
+          }}
+        >
+          <input name="pw" type="password" minLength={10} required placeholder="New password (10+ characters)" autoComplete="new-password" aria-label={`New password for ${person.name}`} />
+          <button className="primary">Save</button>
+          <button type="button" onClick={() => setResetting(false)}>Cancel</button>
+        </form>
+      )}
+    </li>
   );
 }

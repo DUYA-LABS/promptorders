@@ -187,3 +187,24 @@ describe('upload API', () => {
     expect(file.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });
+
+describe('mailbox safety', () => {
+  it('sets a repeatedly failing message aside after 3 tries so it cannot block the mailbox', async () => {
+    const db = openDb(':memory:');
+    const failures = new Map<number, number>();
+    const box = fakeMailbox([{ uid: 5, source: Buffer.from('From: x@y.test\r\n\r\nhello') }]);
+    const brokenDir = '\u0000bad-dir';
+    for (let i = 0; i < 2; i++) await pollOnce(db, brokenDir, box.client, failures);
+    expect(box.seen).toEqual([]);
+    await pollOnce(db, brokenDir, box.client, failures).catch(() => {});
+    expect(box.seen).toEqual([5]);
+  });
+
+  it('takes the sender of an unusable email from the real parser, not from a display name', async () => {
+    const db = openDb(':memory:');
+    const raw = Buffer.from('From: "boss <dana@bistro21.test>" <attacker@evil.test>\r\nSubject: hi\r\nMessage-ID: <z@evil.test>\r\nContent-Type: text/plain\r\n\r\n');
+    const box = fakeMailbox([{ uid: 6, source: raw }]);
+    await pollOnce(db, tmp(), box.client);
+    expect(db.prepare('select sender, status from documents').get()).toMatchObject({ sender: 'attacker@evil.test', status: 'failed' });
+  });
+});
