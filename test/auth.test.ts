@@ -112,3 +112,15 @@ describe('lockout protection', () => {
     expect((await login(device)).status).toBe(200);
   });
 });
+
+describe('remembered browsers', () => {
+  it('are forgotten when an owner changes the person', async () => {
+    const t = await withOwner(testApp());
+    await t.call('POST', '/api/users', { email: 'rev@example.com', name: 'Rev', password: 'reviewer password 1', role: 'reviewer' });
+    await t.app.request('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'rev@example.com', password: 'reviewer password 1' }) });
+    const rev = t.db.prepare("select id from users where email='rev@example.com'").get() as { id: number };
+    expect((t.db.prepare('select count(*) n from known_devices where user_id=?').get(rev.id) as { n: number }).n).toBe(1);
+    await t.call('PATCH', `/api/users/${rev.id}`, { password: 'another temp password' });
+    expect((t.db.prepare('select count(*) n from known_devices where user_id=?').get(rev.id) as { n: number }).n).toBe(0);
+  });
+});

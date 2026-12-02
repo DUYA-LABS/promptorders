@@ -19,6 +19,8 @@ const name = z.string().trim().min(1).max(100);
 // spreading guesses over many addresses does not help, while a stranger cannot lock the owner out.
 const MAX_FAILED = 10;
 const MAX_FAILED_ANY_ADDRESS = 30;
+// A hard ceiling that applies even to remembered browsers, in case a remembered browser is stolen.
+const MAX_FAILED_EVEN_KNOWN = 100;
 const WINDOW_MS = 15 * 60_000;
 
 // Checked against when the email is unknown, so "no such user" takes as long as "wrong password".
@@ -61,7 +63,7 @@ authRoutes.post('/login', async (c) => {
   // The shared limit stops guessing spread across many addresses. A browser that signed in to this
   // account before is exempt from it, so a stranger cannot lock the real person out.
   const knownDevice = user ? isKnownDevice(db, user.id, getCookie(c, DEVICE_COOKIE)) : false;
-  if (fromHere.n >= MAX_FAILED || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
+  if (fromHere.n >= MAX_FAILED || fromAnywhere.n >= MAX_FAILED_EVEN_KNOWN || (fromAnywhere.n >= MAX_FAILED_ANY_ADDRESS && !knownDevice)) {
     throw new HttpError(429, 'Too many failed sign-in attempts. Try again in 15 minutes.');
   }
 
@@ -93,6 +95,8 @@ authRoutes.post('/me/password', requireUser(), async (c) => {
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(input.next), c.var.user.id);
   // Sign out every other session for this account; keep the one making the change.
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(c.var.user.id, hashToken(getCookie(c, SESSION_COOKIE) ?? ''));
+  // Remembered browsers are forgotten too; this one is remembered again at its next sign-in.
+  db.prepare('DELETE FROM known_devices WHERE user_id = ?').run(c.var.user.id);
   audit(db, c.var.user.id, 'user.password_change', 'user', c.var.user.id);
   return c.json({ ok: true });
 });
@@ -121,6 +125,7 @@ authRoutes.patch('/users/:id', requireUser('owner'), async (c) => {
     if (input.disabled !== undefined) db.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').run(input.disabled ? new Date().toISOString() : null, id);
     if (hash) db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM known_devices WHERE user_id = ?').run(id);
   });
   audit(db, c.var.user.id, 'user.update', 'user', id, { role: input.role, disabled: input.disabled, passwordReset: Boolean(input.password) });
   return c.json({ ok: true });
