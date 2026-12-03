@@ -13,6 +13,8 @@ export type Config = {
   dataDir: string;
   secretKey: string;
   publicUrl: string | null;
+  /** Host names (besides localhost and IP addresses) requests may be addressed to. */
+  allowedHosts: string[];
   currency: string;
   maxUploadMb: number;
   ai: AiConfig | null;
@@ -28,7 +30,8 @@ const schema = z.object({
   SECRET_KEY: z
     .string({ error: 'SECRET_KEY is required (64 hex characters; generate with: openssl rand -hex 32)' })
     .regex(/^[0-9a-fA-F]{64}$/, 'SECRET_KEY must be 64 hex characters (generate with: openssl rand -hex 32)'),
-  PUBLIC_URL: opt,
+  PUBLIC_URL: z.url({ error: 'PUBLIC_URL must be a full address like https://app.example.com' }).optional(),
+  ALLOWED_HOSTS: opt,
   CURRENCY: z.string().length(3).default('USD'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(200).default(25),
   AI_PROVIDER: z.enum(['openai', 'anthropic']).optional(),
@@ -91,6 +94,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     dataDir: e.DATA_DIR,
     secretKey: e.SECRET_KEY.toLowerCase(),
     publicUrl: e.PUBLIC_URL ?? null,
+    allowedHosts: [...(e.ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean), ...(e.PUBLIC_URL ? [new URL(e.PUBLIC_URL).hostname] : [])],
     currency: e.CURRENCY.toUpperCase(),
     maxUploadMb: e.MAX_UPLOAD_MB,
     ai,
