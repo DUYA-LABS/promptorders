@@ -53,7 +53,7 @@ const indexHtml = existsSync(join(webDir, 'index.html')) ? readFileSync(join(web
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 
 // First run: a one-time code for creating the owner from another computer (printed below, never stored).
-const setupCode = (db.prepare('SELECT count(*) AS n FROM users').get() as { n: number }).n === 0 ? randomBytes(4).toString('hex').toUpperCase() : null;
+const setupCode = (db.prepare('SELECT count(*) AS n FROM users').get() as { n: number }).n === 0 ? Array.from(randomBytes(12), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 30]).join('') : null;
 const app = createApp({ db, config, ai, imap: imap?.status ?? null, setupCode }, (app) => {
   if (!indexHtml) {
     app.get('/', (c) => c.text('PromptOrders API is running. Build the web app with "npm run build".'));
