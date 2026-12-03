@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync, readFileSync } from 'node:fs';
@@ -51,7 +52,9 @@ const webDir = fileURLToPath(new URL('../web/dist/', import.meta.url));
 const indexHtml = existsSync(join(webDir, 'index.html')) ? readFileSync(join(webDir, 'index.html'), 'utf8') : null;
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'";
 
-const app = createApp({ db, config, ai, imap: imap?.status ?? null }, (app) => {
+// First run: a one-time code for creating the owner from another computer (printed below, never stored).
+const setupCode = (db.prepare('SELECT count(*) AS n FROM users').get() as { n: number }).n === 0 ? randomBytes(4).toString('hex').toUpperCase() : null;
+const app = createApp({ db, config, ai, imap: imap?.status ?? null, setupCode }, (app) => {
   if (!indexHtml) {
     app.get('/', (c) => c.text('PromptOrders API is running. Build the web app with "npm run build".'));
     return;
@@ -71,6 +74,7 @@ sweep.unref();
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`PromptOrders listening on http://localhost:${info.port}`);
+  if (setupCode) console.log(`First run: open the page to create the owner account. From another computer you will need this setup code: ${setupCode}`);
   if (!ai) console.log('Note: no AI provider configured. Orders will wait until AI_PROVIDER and AI_API_KEY are set.');
   if (!indexHtml) console.log('Note: web app not built yet. Run "npm run build".');
 });
