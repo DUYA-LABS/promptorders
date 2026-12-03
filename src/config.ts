@@ -15,6 +15,8 @@ export type Config = {
   publicUrl: string | null;
   /** Host names (besides localhost and IP addresses) requests may be addressed to. */
   allowedHosts: string[];
+  /** Behind your own reverse proxy: read the client address from X-Forwarded-For. */
+  trustProxy: boolean;
   currency: string;
   maxUploadMb: number;
   ai: AiConfig | null;
@@ -32,6 +34,7 @@ const schema = z.object({
     .regex(/^[0-9a-fA-F]{64}$/, 'SECRET_KEY must be 64 hex characters (generate with: openssl rand -hex 32)'),
   PUBLIC_URL: z.url({ error: 'PUBLIC_URL must be a full address like https://app.example.com' }).optional(),
   ALLOWED_HOSTS: opt,
+  TRUST_PROXY: z.enum(['true', 'false', '1', '0']).default('false'),
   CURRENCY: z.string().length(3).default('USD'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(200).default(25),
   AI_PROVIDER: z.enum(['openai', 'anthropic']).optional(),
@@ -94,6 +97,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     dataDir: e.DATA_DIR,
     secretKey: e.SECRET_KEY.toLowerCase(),
     publicUrl: e.PUBLIC_URL ?? null,
+    trustProxy: e.TRUST_PROXY === 'true' || e.TRUST_PROXY === '1',
     allowedHosts: [...(e.ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean), ...(e.PUBLIC_URL ? [new URL(e.PUBLIC_URL).hostname] : [])],
     currency: e.CURRENCY.toUpperCase(),
     maxUploadMb: e.MAX_UPLOAD_MB,

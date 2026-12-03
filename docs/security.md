@@ -36,3 +36,9 @@ should do.
 ## Reporting a vulnerability
 
 Please email security reports to arthur@duyalabs.xyz rather than opening a public issue.
+
+## Behind a reverse proxy
+
+Set `TRUST_PROXY=true` only when your own reverse proxy (nginx, Caddy, Traefik) sits in front. Sign-in limits then use the client address your proxy adds to `X-Forwarded-For` (the last entry, which a client cannot forge). Without it, every visitor shares the proxy's address: limits still stop guessing, and browsers that signed in before are never locked out, but a stranger's failed attempts can pause sign-in from new browsers for 15 minutes.
+
+Requests are only answered for `localhost`, IP addresses, the `PUBLIC_URL` host and names in `ALLOWED_HOSTS`. This blocks DNS-rebinding attacks, where a website points its own domain at your server to reach it from your browser.
